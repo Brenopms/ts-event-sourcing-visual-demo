@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PROTOTYPE — Warehouse Visualization: A vs B vs D</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Courier New', Courier, monospace;
+    background: #0f172a;
+    color: #e2e8f0;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+  }
+  .header {
+    padding: 10px 20px;
+    background: #1e293b;
+    border-bottom: 1px solid #334155;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-shrink: 0;
+  }
+  .header h1 { font-size: 13px; font-weight: normal; color: #fbbf24; }
+  .header .tag {
+    padding: 2px 8px;
+    background: #991b1b;
+    color: #fca5a5;
+    border-radius: 3px;
+    font-size: 11px;
+    text-transform: uppercase;
+  }
+  .canvases {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    flex: 1;
+    gap: 2px;
+    background: #334155;
+    min-height: 0;
+  }
+  .canvas-wrap {
+    position: relative;
+    background: #0f172a;
+    overflow: hidden;
+  }
+  .canvas-wrap canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .label {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 11px;
+    color: #fbbf24;
+    background: rgba(15, 23, 42, 0.9);
+    padding: 3px 10px;
+    border-radius: 3px;
+    border: 1px solid #334155;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  .footer {
+    padding: 6px 20px;
+    background: #1e293b;
+    border-top: 1px solid #334155;
+    font-size: 10px;
+    color: #94a3b8;
+    display: flex;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .legend {
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .legend span { display: flex; align-items: center; gap: 4px; }
+  .legend .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>PROTOTYPE — Warehouse Visualization: A vs B vs D</h1>
+  <span class="tag">throwaway</span>
+</div>
+
+<div class="canvases">
+  <div class="canvas-wrap">
+    <canvas id="canvasA"></canvas>
+    <div class="label">A — Top-Down 2D Map</div>
+  </div>
+  <div class="canvas-wrap">
+    <canvas id="canvasB"></canvas>
+    <div class="label">B — Isometric 3D-ish</div>
+  </div>
+  <div class="canvas-wrap">
+    <canvas id="canvasD"></canvas>
+    <div class="label">D — Abstract Dot-Flow</div>
+  </div>
+</div>
+
+<div class="footer">
+  <div class="legend">
+    <span><span class="dot" style="background:#60a5fa"></span> Receiving</span>
+    <span><span class="dot" style="background:#34d399"></span> Storage</span>
+    <span><span class="dot" style="background:#fbbf24"></span> Picking</span>
+    <span><span class="dot" style="background:#f87171"></span> Shipping</span>
+    <span><span class="dot" style="background:#c084fc"></span> Dispatched</span>
+    <span><span class="dot" style="background:#f97316"></span> Return path</span>
+  </div>
+  <div>Items animate through zones. Open in browser — file:// or live-server.</div>
+</div>
+
+<script>
+const ZONES = [
+  { id: 'Receiving',  color: '#60a5fa' },
+  { id: 'Storage',    color: '#34d399' },
+  { id: 'Picking',    color: '#fbbf24' },
+  { id: 'Shipping',   color: '#f87171' },
+  { id: 'Dispatched', color: '#c084fc' },
+];
+const RETURN_COLOR = '#f97316';
+
+const items = [
+  { zoneFrom: 0, zoneTo: 1, progress: 0.3, returning: false, label: 'SKU-A01' },
+  { zoneFrom: 1, zoneTo: 2, progress: 0.7, returning: false, label: 'SKU-B42' },
+  { zoneFrom: 2, zoneTo: 3, progress: 0.2, returning: false, label: 'SKU-C77' },
+  { zoneFrom: 3, zoneTo: 4, progress: 0.6, returning: false, label: 'SKU-D09' },
+  { zoneFrom: 2, zoneTo: 1, progress: 0.4, returning: true,  label: 'SKU-E33' },
+];
+
+let t = 0;
+
+function lerp(a, b, t) { return a + (b - a) * t; }
+function hexAlpha(hex, alpha) {
+  const a = Math.round(alpha * 255).toString(16).padStart(2, '0');
+  return hex + a;
+}
+
+// ============================================================
+// Variant A — Top-Down 2D Warehouse Map
+// ============================================================
+function drawVariantA(canvas) {
+  const ctx = canvas.getContext('2d');
+  canvas.width = canvas.clientWidth * devicePixelRatio;
+  canvas.height = canvas.clientHeight * devicePixelRatio;
+  ctx.scale(devicePixelRatio, devicePixelRatio);
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+
+  ctx.fillStyle = '#0a1628';
+  ctx.fillRect(0, 0, w, h);
+
+  // Grid
+  ctx.strokeStyle = '#1e3a5f';
+  ctx.lineWidth = 0.5;
+  for (let x = 0; x < w; x += 28) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+  for (let y = 0; y < h; y += 28) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+
+  const zoneRects = [
+    { x: 0.02, y: 0.02, w: 0.22, h: 0.45 },
+    { x: 0.35, y: 0.02, w: 0.30, h: 0.45 },
+    { x: 0.35, y: 0.53, w: 0.30, h: 0.45 },
+    { x: 0.75, y: 0.53, w: 0.23, h: 0.45 },
+    { x: 0.75, y: 0.02, w: 0.23, h: 0.45 },
+  ];
+
+  zoneRects.forEach((zr, i) => {
+    const zx = zr.x * w, zy = zr.y * h, zw = zr.w * w, zh = zr.h * h;
+    ctx.fillStyle = ZONES[i].color + '15';
+    ctx.fillRect(zx, zy, zw, zh);
+    ctx.strokeStyle = ZONES[i].color;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(zx, zy, zw, zh);
+    ctx.fillStyle = ZONES[i].color;
+    ctx.font = '11px "Courier New"';
+    ctx.textAlign = 'center';
+    ctx.fillText(ZONES[i].id, zx + zw / 2, zy + zh * 0.45);
+    // Doors
+    ctx.fillStyle = '#0a1628';
+    if (i === 0) ctx.fillRect(zx + zw - 3, zy + zh * 0.55, 6, 22);
+    if (i === 1) ctx.fillRect(zx + zw * 0.55, zy + zh - 3, 22, 6);
+    if (i === 2) ctx.fillRect(zx + zw - 3, zy + zh * 0.35, 6, 22);
+    if (i === 3) ctx.fillRect(zx + zw * 0.45, zy - 3, 22, 6);
+  });
+
+  // Hallways
+  ctx.strokeStyle = '#475569';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([8, 4]);
+  const lines = [
+    [0.24, 0.30, 0.35, 0.30],
+    [0.53, 0.47, 0.53, 0.53],
+    [0.65, 0.75, 0.75, 0.75],
+    [0.86, 0.53, 0.86, 0.47],
+  ];
+  lines.forEach(([fx, fy, tx, ty]) => {
+    ctx.beginPath(); ctx.moveTo(fx * w, fy * h); ctx.lineTo(tx * w, ty * h); ctx.stroke();
+  });
+  // Return path
+  ctx.strokeStyle = RETURN_COLOR;
+  ctx.setLineDash([4, 6]);
+  ctx.beginPath(); ctx.moveTo(0.40 * w, 0.80 * h); ctx.lineTo(0.40 * w, 0.30 * h); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Arrows
+  function arrow(fx, fy, tx, ty, clr) {
+    const ax = lerp(fx * w, tx * w, 0.5);
+    const ay = lerp(fy * h, ty * h, 0.5);
+    const a = Math.atan2(ty * h - fy * h, tx * w - fx * w);
+    ctx.save(); ctx.translate(ax, ay); ctx.rotate(a);
+    ctx.fillStyle = clr;
+    ctx.beginPath(); ctx.moveTo(5, 0); ctx.lineTo(-4, -3); ctx.lineTo(-4, 3); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  arrow(0.24, 0.30, 0.35, 0.30, ZONES[0].color);
+  arrow(0.53, 0.47, 0.53, 0.53, ZONES[1].color);
+  arrow(0.65, 0.75, 0.75, 0.75, ZONES[2].color);
+  arrow(0.86, 0.53, 0.86, 0.47, ZONES[3].color);
+  arrow(0.40, 0.80, 0.40, 0.30, RETURN_COLOR);
+
+  // Items
+  const topPos = [
+    { x: 0.08, y: 0.15 }, { x: 0.50, y: 0.15 },
+    { x: 0.50, y: 0.85 }, { x: 0.92, y: 0.85 }, { x: 0.92, y: 0.15 },
+  ];
+  items.forEach(item => {
+    const from = topPos[item.zoneFrom], to = topPos[item.zoneTo];
+    const cx = lerp(from.x, to.x, item.progress) * w;
+    const cy = lerp(from.y, to.y, item.progress) * h;
+    const pulse = Math.sin(t * 0.04 + item.progress * 10) * 0.5 + 0.5;
+    const clr = item.returning ? RETURN_COLOR : ZONES[item.zoneFrom].color;
+    const sz = 12;
+    ctx.save(); ctx.translate(cx, cy);
+    ctx.globalAlpha = 0.3 + pulse * 0.4;
+    ctx.fillStyle = clr; ctx.fillRect(-sz/2 - 3, -sz/2 - 3, sz + 6, sz + 6);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = clr; ctx.fillRect(-sz/2, -sz/2, sz, sz);
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.strokeRect(-sz/2, -sz/2, sz, sz);
+    ctx.fillStyle = '#e2e8f0'; ctx.font = '7px "Courier New"'; ctx.textAlign = 'center';
+    ctx.fillText(item.label, 0, sz/2 + 10);
+    ctx.restore();
+  });
+
+  ctx.fillStyle = '#64748b'; ctx.font = '9px "Courier New"'; ctx.textAlign = 'left';
+  ctx.fillText('Floor plan — zones, walls, doors, hallways, movable items', 10, h - 8);
+}
+
+// ============================================================
+// Variant B — Isometric 3D-ish Warehouse
+// ============================================================
+function drawVariantB(canvas) {
+  const ctx = canvas.getContext('2d');
+  canvas.width = canvas.clientWidth * devicePixelRatio;
+  canvas.height = canvas.clientHeight * devicePixelRatio;
+  ctx.scale(devicePixelRatio, devicePixelRatio);
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+
+  ctx.fillStyle = '#0a101f';
+  ctx.fillRect(0, 0, w, h);
+
+  // Isometric grid on floor
+  ctx.strokeStyle = '#1e3050';
+  ctx.lineWidth = 0.4;
+  const isoOriginX = w * 0.18;
+  const isoOriginY = h * 0.62;
+  const isoW = 52;
+  const isoH = 26;
+  for (let gx = 0; gx <= 14; gx++) {
+    for (let gy = 0; gy <= 10; gy++) {
+      const sx = isoOriginX + (gx - gy) * isoW;
+      const sy = isoOriginY + (gx + gy) * isoH;
+      if (sx < -50 || sx > w + 50 || sy < -50 || sy > h + 50) continue;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - isoH);
+      ctx.lineTo(sx + isoW, sy);
+      ctx.lineTo(sx, sy + isoH);
+      ctx.lineTo(sx - isoW, sy);
+      ctx.closePath();
+      ctx.stroke();
+    }
+  }
+
+  // Zone layout: gridX, gridY, width (in tiles), height (in tiles), raised height
+  const zoneDefs = [
+    { gx: 0,  gy: 3,  tw: 4, th: 4, zHeight: 6,  id: 0 },
+    { gx: 4,  gy: 1,  tw: 5, th: 5, zHeight: 8,  id: 1 },
+    { gx: 9,  gy: 0,  tw: 4, th: 4, zHeight: 6,  id: 2 },
+    { gx: 13, gy: 0,  tw: 3, th: 4, zHeight: 5,  id: 3 },
+    { gx: 16, gy: 0,  tw: 3, th: 4, zHeight: 0,  id: 4 },
+  ];
+
+  function toScreen(gx, gy) {
+    return {
+      x: isoOriginX + (gx - gy) * isoW,
+      y: isoOriginY + (gx + gy) * isoH,
+    };
+  }
+
+  // Sort back-to-front for correct occlusion
+  zoneDefs.sort((a, b) => (a.gx + a.gy) - (b.gx + b.gy));
+
+  // Draw zone 3D boxes
+  zoneDefs.forEach(zd => {
+    const clr = ZONES[zd.id].color;
+    const base = toScreen(zd.gx, zd. gy);
+    const topx = toScreen(zd.gx + zd.tw, zd.gy);
+    const topy = toScreen(zd.gx, zd.gy - zd.th);
+    const far  = toScreen(zd.gx + zd.tw, zd.gy - zd.th);
+
+    // Floor tile (colored base)
+    ctx.beginPath();
+    ctx.moveTo(base.x, base.y);
+    ctx.lineTo(topx.x, topx.y);
+    ctx.lineTo(far.x, far.y);
+    ctx.lineTo(topy.x, topy.y);
+    ctx.closePath();
+    ctx.fillStyle = hexAlpha(clr, 0.08);
+    ctx.fill();
+    ctx.strokeStyle = hexAlpha(clr, 0.25);
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    if (zd.zHeight > 0) {
+      const hh = zd.zHeight * 3;
+      // Top surface
+      const tbase = { x: base.x, y: base.y - hh };
+      const ttopx = { x: topx.x, y: topx.y - hh };
+      const ttopy = { x: topy.x, y: topy.y - hh };
+      const tfar  = { x: far.x,  y: far.y  - hh };
+
+      ctx.beginPath();
+      ctx.moveTo(tbase.x, tbase.y);
+      ctx.lineTo(ttopx.x, ttopx.y);
+      ctx.lineTo(tfar.x, tfar.y);
+      ctx.lineTo(ttopy.x, ttopy.y);
+      ctx.closePath();
+      ctx.fillStyle = hexAlpha(clr, 0.2);
+      ctx.fill();
+      ctx.strokeStyle = hexAlpha(clr, 0.5);
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      // Right wall
+      ctx.beginPath();
+      ctx.moveTo(topx.x, topx.y);
+      ctx.lineTo(ttopx.x, ttopx.y);
+      ctx.lineTo(tfar.x, tfar.y);
+      ctx.lineTo(far.x, far.y);
+      ctx.closePath();
+      ctx.fillStyle = hexAlpha(clr, 0.1);
+      ctx.fill();
+      ctx.strokeStyle = hexAlpha(clr, 0.35);
+      ctx.stroke();
+
+      // Left wall
+      ctx.beginPath();
+      ctx.moveTo(base.x, base.y);
+      ctx.lineTo(tbase.x, tbase.y);
+      ctx.lineTo(ttopy.x, ttopy.y);
+      ctx.lineTo(topy.x, topy.y);
+      ctx.closePath();
+      ctx.fillStyle = hexAlpha(clr, 0.12);
+      ctx.fill();
+      ctx.strokeStyle = hexAlpha(clr, 0.35);
+      ctx.stroke();
+
+      // Label on top surface
+      const labelX = (tbase.x + tfar.x) / 2;
+      const labelY = (tbase.y + tfar.y) / 2;
+      ctx.fillStyle = clr;
+      ctx.font = 'bold 10px "Courier New"';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(ZONES[zd.id].id, labelX, labelY - 4);
+
+      // Small boxes (shelves) inside Storage zone
+      if (zd.id === 1) {
+        for (let sx = 1; sx < 4; sx++) {
+          const sb = toScreen(zd.gx + sx, zd.gy - 2);
+          const sTop = { x: sb.x, y: sb.y - 10 };
+          ctx.beginPath();
+          ctx.moveTo(sb.x, sb.y);
+          ctx.lineTo(sb.x + 6, sb.y - 3);
+          ctx.lineTo(sTop.x + 6, sTop.y - 3);
+          ctx.lineTo(sTop.x, sTop.y);
+          ctx.closePath();
+          ctx.fillStyle = hexAlpha(clr, 0.3);
+          ctx.fill();
+          ctx.strokeStyle = clr;
+          ctx.lineWidth = 0.8;
+          ctx.stroke();
+        }
+      }
+    }
+  });
+
+  // Paths between zones (isometric conveyor belts)
+  function isoPath(fromDef, toDef, col) {
+    const f = toScreen(fromDef.gx + fromDef.tw / 2, fromDef.gy - fromDef.th / 2);
+    const t = toScreen(toDef.gx + toDef.tw / 2, toDef.gy - toDef.th / 2);
+    const fH = (fromDef.zHeight) * 3;
+    const tH = (toDef.zHeight) * 3;
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([6, 3]);
+    ctx.beginPath();
+    ctx.moveTo(f.x, f.y - fH);
+    ctx.lineTo(t.x, t.y - tH);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // Animated dot
+    const pulse = (t * 0.03 + fromDef.id * 1.2) % 1;
+    const dx = lerp(f.x, t.x, pulse);
+    const dy = lerp(f.y - fH, t.y - tH, pulse);
+    ctx.beginPath();
+    ctx.arc(dx, dy, 3.5, 0, Math.PI * 2);
+    ctx.fillStyle = col;
+    ctx.shadowColor = col;
+    ctx.shadowBlur = 6;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  isoPath(zoneDefs[0], zoneDefs[1], ZONES[0].color);
+  isoPath(zoneDefs[1], zoneDefs[2], ZONES[1].color);
+  isoPath(zoneDefs[2], zoneDefs[3], ZONES[2].color);
+  isoPath(zoneDefs[3], zoneDefs[4], ZONES[3].color);
+
+  // Return path (curved, dashed)
+  {
+    const fz = zoneDefs[2]; const tz = zoneDefs[1];
+    const f = toScreen(fz.gx + fz.tw / 2, fz.gy - fz.th / 2);
+    const t = toScreen(tz.gx + tz.tw / 2, tz.gy - tz.th / 2);
+    const fh = fz.zHeight * 3; const th = tz.zHeight * 3;
+    const midX = (f.x + t.x) / 2 + 30;
+    const midY = (f.y + t.y) / 2 - 50;
+    ctx.strokeStyle = RETURN_COLOR;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 5]);
+    ctx.beginPath();
+    ctx.moveTo(f.x, f.y - fh);
+    ctx.quadraticCurveTo(midX, midY, t.x, t.y - th);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const rp = (t * 0.025 + 3) % 1;
+    const rx = lerp(f.x, t.x, rp) + Math.sin(rp * Math.PI) * 30;
+    const ry = lerp(f.y - fh, t.y - th, rp) - 50 * Math.sin(rp * Math.PI) * 0.6;
+    ctx.beginPath();
+    ctx.arc(rx, ry, 3.5, 0, Math.PI * 2);
+    ctx.fillStyle = RETURN_COLOR;
+    ctx.shadowColor = RETURN_COLOR; ctx.shadowBlur = 6;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  // Items as small 3D cubes in transit
+  items.forEach(item => {
+    const fromDef = zoneDefs[item.zoneFrom];
+    const toDef   = zoneDefs[item.zoneTo];
+    const f = toScreen(fromDef.gx + fromDef.tw / 2, fromDef.gy - fromDef.th / 2);
+    const t = toScreen(toDef.gx + toDef.tw / 2, toDef.gy - toDef.th / 2);
+    const fh = fromDef.zHeight * 3;
+    const th = toDef.zHeight * 3;
+
+    let cx, cy;
+    if (item.returning) {
+      const midX = (f.x + t.x) / 2 + 30;
+      const midY = (f.y + t.y) / 2 - 50;
+      cx = lerp(f.x, t.x, item.progress) + Math.sin(item.progress * Math.PI) * 30;
+      cy = lerp(f.y - fh, t.y - th, item.progress) - 50 * Math.sin(item.progress * Math.PI) * 0.6;
+    } else {
+      cx = lerp(f.x, t.x, item.progress);
+      cy = lerp(f.y - fh, t.y - th, item.progress);
+    }
+
+    const clr = item.returning ? RETURN_COLOR : ZONES[item.zoneFrom].color;
+    const hop = Math.abs(Math.sin(item.progress * Math.PI)) * 10;
+    const cubeY = cy - hop;
+
+    // Shadow
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + 4, 8, 3, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.fill();
+
+    // 3D cube
+    const cs = 7;
+    ctx.beginPath();
+    ctx.moveTo(cx - cs, cubeY);
+    ctx.lineTo(cx, cubeY - cs * 0.6);
+    ctx.lineTo(cx + cs, cubeY);
+    ctx.lineTo(cx, cubeY + cs * 0.6);
+    ctx.closePath();
+    ctx.fillStyle = hexAlpha(clr, 0.6);
+    ctx.fill();
+    ctx.strokeStyle = clr;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Highlight
+    ctx.beginPath();
+    ctx.moveTo(cx - cs, cubeY);
+    ctx.lineTo(cx, cubeY - cs * 0.6);
+    ctx.lineTo(cx + cs, cubeY);
+    ctx.closePath();
+    ctx.fillStyle = hexAlpha(clr, 0.35);
+    ctx.fill();
+
+    // Label
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '7px "Courier New"';
+    ctx.textAlign = 'center';
+    ctx.fillText(item.label, cx, cubeY + cs + 10);
+  });
+
+  ctx.fillStyle = '#64748b'; ctx.font = '9px "Courier New"'; ctx.textAlign = 'left';
+  ctx.fillText('Isometric — 3D zone platforms, shelves, items as hopping cubes', 10, h - 8);
+}
+
+// ============================================================
+// Variant D — Abstract Dot-Flow Diagram
+// ============================================================
+function drawVariantD(canvas) {
+  const ctx = canvas.getContext('2d');
+  canvas.width = canvas.clientWidth * devicePixelRatio;
+  canvas.height = canvas.clientHeight * devicePixelRatio;
+  ctx.scale(devicePixelRatio, devicePixelRatio);
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+
+  ctx.fillStyle = '#0a0e1a';
+  ctx.fillRect(0, 0, w, h);
+
+  for (let r = 40; r < 400; r += 40) {
+    ctx.beginPath();
+    ctx.arc(w / 2, h / 2, r, 0, Math.PI * 2);
+    ctx.strokeStyle = '#1a1a3a';
+    ctx.lineWidth = 0.3;
+    ctx.stroke();
+  }
+
+  const startX = w * 0.12;
+  const startY = h * 0.25;
+  const dx = w * 0.18;
+  const dy = h * 0.45;
+
+  const nodePos = [
+    { x: startX,        y: startY,        label: 'Receiving' },
+    { x: startX + dx,   y: startY,        label: 'Storage'   },
+    { x: startX + 2*dx, y: startY + dy,   label: 'Picking'   },
+    { x: startX + 3*dx, y: startY + dy,   label: 'Shipping'  },
+    { x: startX + 4*dx, y: startY,        label: 'Dispatched'},
+  ];
+
+  const nodeR = 28;
+  const edges = [
+    { from: 0, to: 1 }, { from: 1, to: 2 },
+    { from: 2, to: 3 }, { from: 3, to: 4 },
+  ];
+
+  edges.forEach((e, ei) => {
+    const fx = nodePos[e.from].x, fy = nodePos[e.from].y;
+    const tx = nodePos[e.to].x, ty = nodePos[e.to].y;
+    const clr = ZONES[e.from + (e.from === 3 ? 0 : 0)].color;
+    // Glow
+    ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(tx, ty);
+    ctx.strokeStyle = hexAlpha(clr, 0.2); ctx.lineWidth = 6;
+    ctx.shadowColor = clr; ctx.shadowBlur = 8; ctx.stroke(); ctx.shadowBlur = 0;
+    // Core
+    ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(tx, ty);
+    ctx.strokeStyle = clr; ctx.lineWidth = 2; ctx.stroke();
+    // Flow dot
+    const p = (t * 0.03 + ei * 1.2) % 1;
+    const dx = lerp(fx, tx, p), dy = lerp(fy, ty, p);
+    ctx.beginPath(); ctx.arc(dx, dy, 3.5, 0, Math.PI * 2);
+    ctx.fillStyle = clr; ctx.shadowColor = clr; ctx.shadowBlur = 6; ctx.fill(); ctx.shadowBlur = 0;
+  });
+
+  // Return path
+  const p2 = nodePos[2], s2 = nodePos[1];
+  ctx.beginPath(); ctx.moveTo(p2.x - nodeR, p2.y - nodeR * 0.3);
+  ctx.quadraticCurveTo(s2.x + 70, p2.y - 60, s2.x, s2.y + nodeR * 0.5);
+  ctx.strokeStyle = hexAlpha(RETURN_COLOR, 0.2); ctx.lineWidth = 5;
+  ctx.setLineDash([6, 4]); ctx.shadowColor = RETURN_COLOR; ctx.shadowBlur = 6;
+  ctx.stroke(); ctx.shadowBlur = 0; ctx.setLineDash([]);
+  const rp = (t * 0.025 + 3) % 1;
+  const rx = lerp(p2.x - nodeR, s2.x, rp);
+  const ry = p2.y - 40 + Math.sin(rp * Math.PI) * 50;
+  ctx.beginPath(); ctx.arc(rx, ry, 3.5, 0, Math.PI * 2);
+  ctx.fillStyle = RETURN_COLOR; ctx.shadowColor = RETURN_COLOR; ctx.shadowBlur = 6; ctx.fill(); ctx.shadowBlur = 0;
+
+  // Nodes
+  nodePos.forEach((pos, i) => {
+    const pulse = Math.sin(t * 0.02 + i) * 0.3 + 0.7;
+    ctx.beginPath(); ctx.arc(pos.x, pos.y, nodeR + 10, 0, Math.PI * 2);
+    ctx.fillStyle = ZONES[i].color + '0f'; ctx.fill();
+    ctx.beginPath(); ctx.arc(pos.x, pos.y, nodeR, 0, Math.PI * 2);
+    ctx.fillStyle = '#0f172a'; ctx.fill();
+    ctx.strokeStyle = ZONES[i].color; ctx.lineWidth = 2.5; ctx.globalAlpha = 0.7 + pulse * 0.3; ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.beginPath(); ctx.arc(pos.x, pos.y, 5, 0, Math.PI * 2);
+    ctx.fillStyle = ZONES[i].color; ctx.fill();
+    ctx.fillStyle = ZONES[i].color;
+    ctx.font = 'bold 11px "Courier New"'; ctx.textAlign = 'center';
+    ctx.fillText(pos.label, pos.x, pos.y - nodeR - 12);
+    ctx.fillStyle = '#94a3b8'; ctx.font = '9px "Courier New"';
+    ctx.fillText([3,5,2,1,4][i] + ' items', pos.x, pos.y + 4);
+  });
+
+  // Item dots
+  items.forEach(item => {
+    const fp = nodePos[item.zoneFrom], tp = nodePos[item.zoneTo];
+    let cx, cy;
+    if (item.returning) {
+      cx = lerp(p2.x - nodeR, s2.x, item.progress);
+      cy = p2.y - 40 + Math.sin(item.progress * Math.PI) * 50;
+    } else {
+      cx = lerp(fp.x, tp.x, item.progress);
+      cy = lerp(fp.y, tp.y, item.progress);
+    }
+    const clr = item.returning ? RETURN_COLOR : ZONES[item.zoneFrom].color;
+    ctx.beginPath(); ctx.arc(cx, cy, 7, 0, Math.PI * 2);
+    ctx.fillStyle = hexAlpha(clr, 0.15); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = clr;
+    ctx.shadowColor = clr; ctx.shadowBlur = 8; ctx.fill(); ctx.shadowBlur = 0;
+    ctx.fillStyle = '#e2e8f0'; ctx.font = '7px "Courier New"'; ctx.textAlign = 'center';
+    ctx.fillText(item.label, cx, cy + 14);
+  });
+
+  ctx.fillStyle = '#64748b'; ctx.font = '9px "Courier New"'; ctx.textAlign = 'left';
+  ctx.fillText('Flow diagram — nodes, glow edges, items as glowing dots', 10, h - 8);
+}
+
+// ============================================================
+// Animation loop
+// ============================================================
+function animate() {
+  t++;
+  items.forEach(item => {
+    item.progress += 0.002;
+    if (item.progress >= 1) {
+      item.progress = 0;
+      item.zoneFrom = item.zoneTo;
+      if (item.returning) {
+        item.returning = false;
+        item.zoneTo = 2;
+        item.label = item.label.replace(' (ret)', '');
+      } else {
+        item.zoneTo = item.zoneFrom + 1;
+        if (item.zoneFrom >= 4) {
+          item.zoneFrom = 0;
+          item.zoneTo = 1;
+        }
+      }
+    }
+  });
+
+  drawVariantA(document.getElementById('canvasA'));
+  drawVariantB(document.getElementById('canvasB'));
+  drawVariantD(document.getElementById('canvasD'));
+  requestAnimationFrame(animate);
+}
+
+animate();
+</script>
+</body>
+</html>
