@@ -29,7 +29,7 @@ One event stream per item/SKU. Each item moves through a 5-zone warehouse lifecy
 | 1 | `Receiving` | Inbound items arrive at the dock |
 | 2 | `Storage` | Items stored in warehouse shelves |
 | 3 | `Picking` | Items picked for orders |
-| 4 | `ShippingDock` | Items staged for outbound shipping |
+| 4 | `ShippingDock` | Items packed and staged for dispatch |
 | 5 | `Dispatched` | Items have left the warehouse |
 
 **Return path:** Items can be returned from `Picking` back to `Storage` (e.g., damaged, overstock).
@@ -48,7 +48,7 @@ type InventoryItemState = {
 };
 ```
 
-### 3.4 Events (6 events)
+### 3.4 Events (7 events)
 
 ```ts
 type InventoryItemEvent =
@@ -57,19 +57,25 @@ type InventoryItemEvent =
   | { type: "ItemStored"; sku: string; zone: "Storage" }
   | { type: "ItemPicked"; sku: string }
   | { type: "ItemShipped"; sku: string }
+  | { type: "ItemDispatched"; sku: string }
   | { type: "ItemReturned"; sku: string; reason: string };
 ```
 
-### 3.5 Commands (6 commands)
+Shipping is two-step: `ItemShipped` moves the item from Picking to ShippingDock. `ItemDispatched` moves it from ShippingDock to Dispatched (final).
+
+### 3.5 Commands (7 commands)
 
 ```ts
-type CreateItemCommand    = { sku: string; quantity: number };
-type ReceiveItemCommand   = { quantity: number };
-type StoreItemCommand     = {};
-type PickItemCommand      = {};
-type ShipItemCommand      = {};
-type ReturnItemCommand    = { reason: string };
+type CreateItemCommand     = { sku: string; quantity: number };
+type ReceiveItemCommand    = { quantity: number };
+type StoreItemCommand      = {};
+type PickItemCommand       = {};
+type ShipItemCommand       = {};
+type DispatchItemCommand   = {};
+type ReturnItemCommand     = { reason: string };
 ```
+
+The active user flow uses 5 commands: **Create → Store → Pick → Ship → Dispatch**. `ReceiveItemCommand` exists in the type system but is not exposed in the UI — items start received on creation.
 
 ### 3.6 Domain Errors
 
@@ -206,7 +212,7 @@ A floor plan rendered on `<canvas>` with:
                             │                      ▲
                             ▼                      │
                      ┌──────────────┐     ┌──────────────┐
-                     │   Picking    │ ──▶ │  Shipping    │
+                     │   Picking    │ ──▶ │ ShippingDock │
                      │   (yellow)   │     │   (red)      │
                      └──────────────┘     └──────────────┘
                             │
@@ -250,10 +256,10 @@ When the timeline is scrubbed to version N:
 1. User selects an item from the item list
 2. Command form appears showing the SKU
 3. Command dropdown shows available commands based on current zone:
-   - Receiving → [Receive, ▼]
-   - Storage → [Pick, Return ▼]
-   - Picking → [Ship, Return ▼]
-   - ShippingDock → [Ship ▼] (if status != Dispatched)
+   - Receiving → [Store]
+   - Storage → [Pick, Return]
+   - Picking → [Ship, Return]
+   - ShippingDock → [Dispatch]
    - Dispatched → (no commands)
 4. If "Return" is selected, a reason text field appears
 5. User clicks "Execute"
@@ -267,9 +273,9 @@ Four pre-built buttons that fire commands with 400ms delays between them:
 
 | Button | Stream | Commands |
 |--------|--------|----------|
-| **Happy Path** | New item | Create → Receive → Store → Pick → Ship (item goes through full lifecycle) |
-| **Return Scenario** | New item | Create → Receive → Store → Pick → Return(damaged) → Store → Pick → Ship |
-| **Error Demo** | New item | Create → Receive → tries to Ship (fails with domain error) → then proceeds normally |
+| **Happy Path** | New item | Create → Store → Pick → Ship → Dispatch (full lifecycle) |
+| **Return Scenario** | New item | Create → Store → Pick → Return(damaged) → Store → Pick → Ship → Dispatch |
+| **Error Demo** | New item | Create → Store → Pick → Ship → Dispatch (fails on dispatch — already dispatched) → completes |
 | **Bulk Activity** | 3 new items | All 3 created simultaneously, then progressed at staggered speeds |
 
 During scenario playback:
@@ -365,10 +371,10 @@ ts-event-sourcing-visual-demo/
 streamId = "item-happy-{uuid}"
 1. createAggregate(streamId) → delay 100ms
 2. createItem.execute({ sku: "HAPPY-01", quantity: 5 }) → delay 400ms
-3. receiveItem.execute({ quantity: 5 }) → delay 400ms
-4. storeItem.execute({}) → delay 400ms
-5. pickItem.execute({}) → delay 400ms
-6. shipItem.execute({}) → delay 400ms
+3. storeItem.execute({}) → delay 400ms
+4. pickItem.execute({}) → delay 400ms
+5. shipItem.execute({}) → delay 400ms       // → ShippingDock
+6. dispatchItem.execute({}) → delay 400ms   // → Dispatched
 ```
 
 ### Return Scenario
@@ -376,13 +382,13 @@ streamId = "item-happy-{uuid}"
 streamId = "item-return-{uuid}"
 1. createAggregate(streamId) → delay 100ms
 2. createItem.execute({ sku: "RET-01", quantity: 10 }) → delay 400ms
-3. receiveItem.execute({ quantity: 10 }) → delay 400ms
-4. storeItem.execute({}) → delay 400ms
-5. pickItem.execute({}) → delay 400ms
-6. returnItem.execute({ reason: "Damaged in transit" }) → delay 600ms
-7. storeItem.execute({}) → delay 400ms
-8. pickItem.execute({}) → delay 400ms
-9. shipItem.execute({}) → delay 400ms
+3. storeItem.execute({}) → delay 400ms
+4. pickItem.execute({}) → delay 400ms
+5. returnItem.execute({ reason: "Damaged in transit" }) → delay 600ms
+6. storeItem.execute({}) → delay 400ms
+7. pickItem.execute({}) → delay 400ms
+8. shipItem.execute({}) → delay 400ms       // → ShippingDock
+9. dispatchItem.execute({}) → delay 400ms   // → Dispatched
 ```
 
 ### Error Demo
@@ -390,11 +396,11 @@ streamId = "item-return-{uuid}"
 streamId = "item-error-{uuid}"
 1. createAggregate(streamId) → delay 100ms
 2. createItem.execute({ sku: "ERR-01", quantity: 3 }) → delay 400ms
-3. receiveItem.execute({ quantity: 3 }) → delay 400ms
-4. shipItem.execute({}) → ERROR: "CannotShipBeforePicking" → delay 1000ms (show error)
-5. storeItem.execute({}) → delay 400ms
-6. pickItem.execute({}) → delay 400ms
-7. shipItem.execute({}) → delay 400ms
+3. shipItem.execute({}) → ERROR: "CannotShipBeforePicking" → delay 1000ms (show error)
+4. storeItem.execute({}) → delay 400ms
+5. pickItem.execute({}) → delay 400ms
+6. shipItem.execute({}) → delay 400ms       // → ShippingDock
+7. dispatchItem.execute({}) → delay 400ms   // → Dispatched
 ```
 
 ### Bulk Activity
@@ -406,9 +412,9 @@ streamId = "item-error-{uuid}"
 
 All 3: createAggregate + createItem.execute (parallel)
 Then staggered:
-  A: receive → store → pick → ship       (fast)
-  B: receive → store → pick              (medium)
-  C: receive → store                      (slow)
+  A: store → pick → ship → dispatch       (fast)
+  B: store → pick → ship                   (medium)
+  C: store → pick                           (slow)
 ```
 
 ---

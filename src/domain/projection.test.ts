@@ -13,21 +13,21 @@ describe("ItemLifecycle projection", () => {
 	test("tracks zone history through full lifecycle", () => {
 		const events: InventoryItemEvent[] = [
 			{ type: "ItemCreated", sku: "PROJ-001", quantity: 5 },
-			{ type: "ItemReceived", sku: "PROJ-001", quantity: 5 },
 			{ type: "ItemStored", sku: "PROJ-001", zone: "Storage" },
 			{ type: "ItemPicked", sku: "PROJ-001" },
+			{ type: "ItemShipped", sku: "PROJ-001" },
 		];
 
 		const state = fold(events);
 
 		expect(state.sku).toBe("PROJ-001");
-		expect(state.currentZone).toBe("Picking");
+		expect(state.currentZone).toBe("ShippingDock");
 		expect(state.zoneHistory).toHaveLength(4);
 		expect(state.zoneHistory.map((z) => z.zone)).toEqual([
 			"Receiving",
-			"Receiving",
 			"Storage",
 			"Picking",
+			"ShippingDock",
 		]);
 	});
 

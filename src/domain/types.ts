@@ -20,6 +20,7 @@ export type InventoryItemEvent =
 	| { type: "ItemStored"; sku: string; zone: "Storage" }
 	| { type: "ItemPicked"; sku: string }
 	| { type: "ItemShipped"; sku: string }
+	| { type: "ItemDispatched"; sku: string }
 	| { type: "ItemReturned"; sku: string; reason: string };
 
 export type CreateItemCommand = { sku: string; quantity: number };
@@ -27,6 +28,7 @@ export type ReceiveItemCommand = { quantity: number };
 export type StoreItemCommand = Record<never, never>;
 export type PickItemCommand = Record<never, never>;
 export type ShipItemCommand = Record<never, never>;
+export type DispatchItemCommand = Record<never, never>;
 export type ReturnItemCommand = { reason: string };
 
 export type InventoryError =

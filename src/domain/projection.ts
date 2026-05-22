@@ -57,6 +57,15 @@ export const itemLifecycleProjection: Projection<
 			}),
 			ItemShipped: () => ({
 				...state,
+				currentZone: "ShippingDock" as const,
+				totalTime: version,
+				zoneHistory: [
+					...state.zoneHistory,
+					{ zone: "ShippingDock" as const, enteredAt: version },
+				],
+			}),
+			ItemDispatched: () => ({
+				...state,
 				currentZone: "Dispatched" as const,
 				totalTime: version,
 				zoneHistory: [
