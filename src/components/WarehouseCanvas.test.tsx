@@ -4,13 +4,13 @@ import { WarehouseCanvas } from "./WarehouseCanvas";
 
 describe("WarehouseCanvas", () => {
 	test("renders a canvas element", () => {
-		const { container } = render(<WarehouseCanvas />);
+		const { container } = render(<WarehouseCanvas items={[]} />);
 		const canvas = container.querySelector("canvas");
 		expect(canvas).not.toBeNull();
 	});
 
 	test("canvas has the correct CSS classes for full-viewport rendering", () => {
-		const { container } = render(<WarehouseCanvas />);
+		const { container } = render(<WarehouseCanvas items={[]} />);
 		const canvas = container.querySelector("canvas");
 		expect(canvas).not.toBeNull();
 		expect(canvas?.className).toContain("absolute");

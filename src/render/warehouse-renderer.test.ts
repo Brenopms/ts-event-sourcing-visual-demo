@@ -1,6 +1,10 @@
 import { describe, expect, test } from "vitest";
-import type { ZoneLayout } from "./warehouse-renderer";
-import { computePaths, computeZoneLayout } from "./warehouse-renderer";
+import type { RenderItem, ZoneLayout } from "./warehouse-renderer";
+import {
+	computeItemPositions,
+	computePaths,
+	computeZoneLayout,
+} from "./warehouse-renderer";
 
 describe("computeZoneLayout", () => {
 	test("returns 5 zones within the given dimensions", () => {
@@ -114,6 +118,68 @@ describe("computePaths", () => {
 			expect(path.to.x).toBeLessThanOrEqual(toZone.x + toZone.w);
 			expect(path.to.y).toBeGreaterThanOrEqual(toZone.y);
 			expect(path.to.y).toBeLessThanOrEqual(toZone.y + toZone.h);
+		}
+	});
+});
+
+describe("computeItemPositions", () => {
+	test("returns empty array when no items", () => {
+		const layout = computeZoneLayout(1000, 800);
+		const positions = computeItemPositions(layout, []);
+		expect(positions).toHaveLength(0);
+	});
+
+	test("places item in its assigned zone", () => {
+		const layout = computeZoneLayout(1000, 800);
+		const byId = Object.fromEntries(layout.zones.map((z) => [z.id, z]));
+
+		const items: RenderItem[] = [{ sku: "ABC-001", zone: "Receiving" }];
+
+		const positions = computeItemPositions(layout, items);
+		expect(positions).toHaveLength(1);
+
+		const pos = positions[0];
+		const zone = byId[pos.zone];
+
+		expect(pos.x).toBeGreaterThanOrEqual(zone.x);
+		expect(pos.x).toBeLessThanOrEqual(zone.x + zone.w);
+		expect(pos.y).toBeGreaterThanOrEqual(zone.y);
+		expect(pos.y).toBeLessThanOrEqual(zone.y + zone.h);
+	});
+
+	test("spreads multiple items in the same zone so they do not overlap", () => {
+		const layout = computeZoneLayout(1000, 800);
+
+		const items: RenderItem[] = [
+			{ sku: "A", zone: "Storage" },
+			{ sku: "B", zone: "Storage" },
+			{ sku: "C", zone: "Storage" },
+		];
+
+		const positions = computeItemPositions(layout, items);
+
+		const uniquePositions = new Set(positions.map((p) => `${p.x},${p.y}`));
+		expect(uniquePositions.size).toBe(3);
+	});
+
+	test("items in different zones are placed in their respective zones", () => {
+		const layout = computeZoneLayout(1000, 800);
+		const byId = Object.fromEntries(layout.zones.map((z) => [z.id, z]));
+
+		const items: RenderItem[] = [
+			{ sku: "A", zone: "Receiving" },
+			{ sku: "B", zone: "Storage" },
+			{ sku: "C", zone: "Dispatched" },
+		];
+
+		const positions = computeItemPositions(layout, items);
+
+		for (const pos of positions) {
+			const zone = byId[pos.zone];
+			expect(pos.x).toBeGreaterThanOrEqual(zone.x);
+			expect(pos.x).toBeLessThanOrEqual(zone.x + zone.w);
+			expect(pos.y).toBeGreaterThanOrEqual(zone.y);
+			expect(pos.y).toBeLessThanOrEqual(zone.y + zone.h);
 		}
 	});
 });

@@ -16,6 +16,18 @@ export type PathConnection = {
 	color: string;
 };
 
+export type RenderItem = {
+	sku: string;
+	zone: string;
+};
+
+export type ItemPosition = {
+	sku: string;
+	zone: string;
+	x: number;
+	y: number;
+};
+
 export type ZoneLayout = {
 	zones: ZoneRect[];
 };
@@ -172,7 +184,7 @@ export type DrawParams = {
 	height: number;
 };
 
-export function drawStaticMap({ ctx, width, height }: DrawParams) {
+export function drawStaticMap({ ctx, width, height }: DrawParams): ZoneLayout {
 	const layout = computeZoneLayout(width, height);
 	const paths = computePaths(layout);
 
@@ -241,6 +253,8 @@ export function drawStaticMap({ ctx, width, height }: DrawParams) {
 	if (returnPath) {
 		drawArrow(ctx, returnPath.from, returnPath.to, returnPath.color);
 	}
+
+	return layout;
 }
 
 function drawDoorGap(
@@ -290,4 +304,65 @@ function drawArrow(
 	ctx.closePath();
 	ctx.fill();
 	ctx.restore();
+}
+
+export function computeItemPositions(
+	layout: ZoneLayout,
+	items: RenderItem[],
+): ItemPosition[] {
+	const byId = Object.fromEntries(layout.zones.map((z) => [z.id, z]));
+
+	const positions: ItemPosition[] = [];
+	const zoneCounts: Record<string, number> = {};
+
+	for (const item of items) {
+		const zone = byId[item.zone];
+		if (!zone) continue;
+
+		const count = zoneCounts[item.zone] || 0;
+		zoneCounts[item.zone] = count + 1;
+
+		// Spread items in a grid within the zone
+		const cols = Math.ceil(Math.sqrt(4));
+		const row = Math.floor(count / cols);
+		const col = count % cols;
+		const spacingX = zone.w / (cols + 1);
+		const spacingY = zone.h / 4;
+
+		positions.push({
+			sku: item.sku,
+			zone: item.zone,
+			x: zone.x + spacingX * (col + 1),
+			y: zone.y + spacingY * (row + 1),
+		});
+	}
+
+	return positions;
+}
+
+export function drawItems(
+	ctx: CanvasRenderingContext2D,
+	items: ItemPosition[],
+) {
+	for (const item of items) {
+		const sz = 12;
+
+		ctx.save();
+		ctx.translate(item.x, item.y);
+
+		// Item rectangle
+		ctx.fillStyle = "#e2e8f0cc";
+		ctx.fillRect(-sz / 2, -sz / 2, sz, sz);
+		ctx.strokeStyle = "#ffffff";
+		ctx.lineWidth = 1;
+		ctx.strokeRect(-sz / 2, -sz / 2, sz, sz);
+
+		// Label below
+		ctx.fillStyle = "#e2e8f0";
+		ctx.font = '8px "Courier New"';
+		ctx.textAlign = "center";
+		ctx.fillText(item.sku, 0, sz / 2 + 12);
+
+		ctx.restore();
+	}
 }

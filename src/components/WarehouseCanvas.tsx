@@ -1,7 +1,16 @@
 import { useEffect, useRef } from "react";
-import { drawStaticMap } from "../render/warehouse-renderer";
+import type { RenderItem } from "../render/warehouse-renderer";
+import {
+	computeItemPositions,
+	drawItems,
+	drawStaticMap,
+} from "../render/warehouse-renderer";
 
-export function WarehouseCanvas() {
+type Props = {
+	items: RenderItem[];
+};
+
+export function WarehouseCanvas({ items }: Props) {
 	const canvasRef = useRef<HTMLCanvasElement>(null);
 	const rafRef = useRef<number>(0);
 
@@ -19,11 +28,15 @@ export function WarehouseCanvas() {
 			canvas.height = rect.height * dpr;
 			ctx.scale(dpr, dpr);
 
-			drawStaticMap({
-				ctx,
-				width: Math.floor(rect.width),
-				height: Math.floor(rect.height),
-			});
+			const width = Math.floor(rect.width);
+			const height = Math.floor(rect.height);
+
+			const layout = drawStaticMap({ ctx, width, height });
+
+			if (items.length > 0) {
+				const itemPositions = computeItemPositions(layout, items);
+				drawItems(ctx, itemPositions);
+			}
 
 			rafRef.current = requestAnimationFrame(render);
 		};
@@ -33,7 +46,7 @@ export function WarehouseCanvas() {
 		return () => {
 			cancelAnimationFrame(rafRef.current);
 		};
-	}, []);
+	}, [items]);
 
 	return <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />;
 }
