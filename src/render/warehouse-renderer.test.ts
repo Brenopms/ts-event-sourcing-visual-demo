@@ -26,7 +26,7 @@ describe("computeZoneLayout", () => {
 		}
 	});
 
-	test("Receiving is top-left, Dispatched is top-right, Shipping is bottom-right, Picking is bottom-center", () => {
+	test("Receiving is top-left, Dispatched is top-right, ShippingDock is bottom-right, Picking is bottom-center", () => {
 		const layout = computeZoneLayout(1000, 800);
 		const byId = Object.fromEntries(layout.zones.map((z) => [z.id, z]));
 
@@ -37,10 +37,10 @@ describe("computeZoneLayout", () => {
 
 		// Dispatched: top-right
 		const dispatched = byId.Dispatched;
-		expect(dispatched.x).toBeGreaterThan(byId.Shipping.x);
+		expect(dispatched.x).toBeGreaterThan(byId.ShippingDock.x);
 
-		// Shipping: bottom-right
-		const shipping = byId.Shipping;
+		// ShippingDock: bottom-right
+		const shipping = byId.ShippingDock;
 		expect(shipping.y).toBeGreaterThan(byId.Dispatched.y);
 
 		// Picking: below Storage
@@ -88,7 +88,7 @@ describe("computePaths", () => {
 		const forwardPaths = paths.filter((p) => p.type === "forward");
 
 		const order = forwardPaths.map((p) => p.fromZone);
-		expect(order).toEqual(["Receiving", "Storage", "Picking", "Shipping"]);
+		expect(order).toEqual(["Receiving", "Storage", "Picking", "ShippingDock"]);
 	});
 
 	test("return path goes from Picking back to Storage", () => {
@@ -181,5 +181,51 @@ describe("computeItemPositions", () => {
 			expect(pos.y).toBeGreaterThanOrEqual(zone.y);
 			expect(pos.y).toBeLessThanOrEqual(zone.y + zone.h);
 		}
+	});
+
+	test("lerps position between two zones when animation is active", () => {
+		const layout = computeZoneLayout(1000, 800);
+		const byId = Object.fromEntries(layout.zones.map((z) => [z.id, z]));
+
+		const items: RenderItem[] = [
+			{
+				sku: "ANIM-001",
+				zone: "Storage",
+				animation: { fromZone: "Receiving", toZone: "Storage", progress: 0.5 },
+			},
+		];
+
+		const positions = computeItemPositions(layout, items);
+		expect(positions).toHaveLength(1);
+
+		const pos = positions[0];
+		const fromZone = byId.Receiving;
+		const toZone = byId.Storage;
+
+		// Should be roughly halfway between the two zone centers
+		const fromCenterX = fromZone.x + fromZone.w / 2;
+		const toCenterX = toZone.x + toZone.w / 2;
+		const expectedX = fromCenterX + (toCenterX - fromCenterX) * 0.5;
+
+		expect(pos.x).toBeCloseTo(expectedX, -1);
+	});
+
+	test("item at progress 0 is at source zone center", () => {
+		const layout = computeZoneLayout(1000, 800);
+		const byId = Object.fromEntries(layout.zones.map((z) => [z.id, z]));
+
+		const items: RenderItem[] = [
+			{
+				sku: "ANIM-002",
+				zone: "Storage",
+				animation: { fromZone: "Receiving", toZone: "Storage", progress: 0.0 },
+			},
+		];
+
+		const positions = computeItemPositions(layout, items);
+		const fromZone = byId.Receiving;
+		const fromCenterX = fromZone.x + fromZone.w / 2;
+
+		expect(positions[0].x).toBeCloseTo(fromCenterX, -1);
 	});
 });

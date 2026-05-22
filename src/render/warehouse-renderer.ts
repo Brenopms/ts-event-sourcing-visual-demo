@@ -19,6 +19,11 @@ export type PathConnection = {
 export type RenderItem = {
 	sku: string;
 	zone: string;
+	animation?: {
+		fromZone: string;
+		toZone: string;
+		progress: number;
+	};
 };
 
 export type ItemPosition = {
@@ -36,7 +41,7 @@ const ZONE_COLORS: Record<string, string> = {
 	Receiving: "#60a5fa",
 	Storage: "#34d399",
 	Picking: "#fbbf24",
-	Shipping: "#f87171",
+	ShippingDock: "#f87171",
 	Dispatched: "#c084fc",
 };
 
@@ -105,12 +110,12 @@ export function computeZoneLayout(
 				color: ZONE_COLORS.Picking,
 			},
 			{
-				id: "Shipping",
+				id: "ShippingDock",
 				x: shippingX,
 				y: shippingY,
 				w: shippingW,
 				h: shippingH,
-				color: ZONE_COLORS.Shipping,
+				color: ZONE_COLORS.ShippingDock,
 			},
 			{
 				id: "Dispatched",
@@ -131,7 +136,7 @@ export function computePaths(layout: ZoneLayout): PathConnection[] {
 	const r = byId.Receiving;
 	const s = byId.Storage;
 	const p = byId.Picking;
-	const sh = byId.Shipping;
+	const sh = byId.ShippingDock;
 	const d = byId.Dispatched;
 
 	return [
@@ -154,18 +159,18 @@ export function computePaths(layout: ZoneLayout): PathConnection[] {
 		{
 			type: "forward",
 			fromZone: "Picking",
-			toZone: "Shipping",
+			toZone: "ShippingDock",
 			from: { x: p.x + p.w, y: p.y + p.h * 0.5 },
 			to: { x: sh.x, y: sh.y + sh.h * 0.5 },
 			color: ZONE_COLORS.Picking,
 		},
 		{
 			type: "forward",
-			fromZone: "Shipping",
+			fromZone: "ShippingDock",
 			toZone: "Dispatched",
 			from: { x: sh.x + sh.w * 0.5, y: sh.y },
 			to: { x: d.x + d.w * 0.5, y: d.y + d.h },
-			color: ZONE_COLORS.Shipping,
+			color: ZONE_COLORS.ShippingDock,
 		},
 		{
 			type: "return",
@@ -316,25 +321,43 @@ export function computeItemPositions(
 	const zoneCounts: Record<string, number> = {};
 
 	for (const item of items) {
-		const zone = byId[item.zone];
-		if (!zone) continue;
+		if (item.animation) {
+			const fromZone = byId[item.animation.fromZone];
+			const toZone = byId[item.animation.toZone];
+			if (!fromZone || !toZone) continue;
 
-		const count = zoneCounts[item.zone] || 0;
-		zoneCounts[item.zone] = count + 1;
+			const fromCenterX = fromZone.x + fromZone.w / 2;
+			const fromCenterY = fromZone.y + fromZone.h / 2;
+			const toCenterX = toZone.x + toZone.w / 2;
+			const toCenterY = toZone.y + toZone.h / 2;
+			const p = item.animation.progress;
 
-		// Spread items in a grid within the zone
-		const cols = Math.ceil(Math.sqrt(4));
-		const row = Math.floor(count / cols);
-		const col = count % cols;
-		const spacingX = zone.w / (cols + 1);
-		const spacingY = zone.h / 4;
+			positions.push({
+				sku: item.sku,
+				zone: item.zone,
+				x: fromCenterX + (toCenterX - fromCenterX) * p,
+				y: fromCenterY + (toCenterY - fromCenterY) * p,
+			});
+		} else {
+			const zone = byId[item.zone];
+			if (!zone) continue;
 
-		positions.push({
-			sku: item.sku,
-			zone: item.zone,
-			x: zone.x + spacingX * (col + 1),
-			y: zone.y + spacingY * (row + 1),
-		});
+			const count = zoneCounts[item.zone] || 0;
+			zoneCounts[item.zone] = count + 1;
+
+			const cols = Math.ceil(Math.sqrt(4));
+			const row = Math.floor(count / cols);
+			const col = count % cols;
+			const spacingX = zone.w / (cols + 1);
+			const spacingY = zone.h / 4;
+
+			positions.push({
+				sku: item.sku,
+				zone: item.zone,
+				x: zone.x + spacingX * (col + 1),
+				y: zone.y + spacingY * (row + 1),
+			});
+		}
 	}
 
 	return positions;
@@ -346,18 +369,18 @@ export function drawItems(
 ) {
 	for (const item of items) {
 		const sz = 12;
+		const alpha = item.zone === "Dispatched" ? 0.35 : 1;
 
 		ctx.save();
+		ctx.globalAlpha = alpha;
 		ctx.translate(item.x, item.y);
 
-		// Item rectangle
 		ctx.fillStyle = "#e2e8f0cc";
 		ctx.fillRect(-sz / 2, -sz / 2, sz, sz);
 		ctx.strokeStyle = "#ffffff";
 		ctx.lineWidth = 1;
 		ctx.strokeRect(-sz / 2, -sz / 2, sz, sz);
 
-		// Label below
 		ctx.fillStyle = "#e2e8f0";
 		ctx.font = '8px "Courier New"';
 		ctx.textAlign = "center";

@@ -5,6 +5,7 @@ import type {
 import { defineCommand, Err, matchEvent, Ok } from "@ts-event-sourcing/core";
 import type {
 	CreateItemCommand,
+	DispatchItemCommand,
 	InventoryError,
 	InventoryItemEvent,
 	InventoryItemState,
@@ -50,6 +51,10 @@ export const inventoryItemAggregate: AggregateDefinition<
 				zone: "Picking" as const,
 			}),
 			ItemShipped: () => ({
+				...state,
+				zone: "ShippingDock" as const,
+			}),
+			ItemDispatched: () => ({
 				...state,
 				zone: "Dispatched" as const,
 				status: "Dispatched" as const,
@@ -121,6 +126,21 @@ export const shipItemHandler: CommandHandler<
 	return Ok([{ type: "ItemShipped", sku: state.sku }]);
 };
 
+export const dispatchItemHandler: CommandHandler<
+	InventoryItemState,
+	DispatchItemCommand,
+	InventoryItemEvent,
+	InventoryError
+> = ({ state }) => {
+	if (state.zone === "Dispatched") {
+		return Err({ type: "AlreadyDispatched" });
+	}
+	if (state.zone !== "ShippingDock") {
+		return Err({ type: "CannotShipBeforePicking" });
+	}
+	return Ok([{ type: "ItemDispatched", sku: state.sku }]);
+};
+
 export const returnItemHandler: CommandHandler<
 	InventoryItemState,
 	ReturnItemCommand,
@@ -159,6 +179,11 @@ export const pickItemCommand = defineCommand({
 export const shipItemCommand = defineCommand({
 	aggregate: inventoryItemAggregate,
 	handler: shipItemHandler,
+});
+
+export const dispatchItemCommand = defineCommand({
+	aggregate: inventoryItemAggregate,
+	handler: dispatchItemHandler,
 });
 
 export const returnItemCommand = defineCommand({

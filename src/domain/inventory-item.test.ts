@@ -3,10 +3,13 @@ import { describe, expect, test } from "vitest";
 import { store } from "../store/event-store";
 import {
 	createItemCommand,
+	dispatchItemCommand,
+	dispatchItemHandler,
 	inventoryItemAggregate,
-	receiveItemCommand,
+	pickItemCommand,
 	shipItemCommand,
 	shipItemHandler,
+	storeItemCommand,
 	storeItemHandler,
 } from "./inventory-item";
 import type { InventoryItemEvent, InventoryItemState } from "./types";
@@ -19,6 +22,26 @@ function fold(events: InventoryItemEvent[]): InventoryItemState {
 }
 
 describe("InventoryItem aggregate reducer", () => {
+	test("two-step shipping: Ship moves to ShippingDock, Dispatch moves to Dispatched", () => {
+		const events: InventoryItemEvent[] = [
+			{ type: "ItemCreated", sku: "SHIP-001", quantity: 5 },
+			{ type: "ItemStored", sku: "SHIP-001", zone: "Storage" },
+			{ type: "ItemPicked", sku: "SHIP-001" },
+			{ type: "ItemShipped", sku: "SHIP-001" },
+		];
+
+		const afterShip = fold(events);
+		expect(afterShip.zone).toBe("ShippingDock");
+		expect(afterShip.status).toBe("Available");
+
+		const afterDispatch = inventoryItemAggregate.reduce(afterShip, {
+			type: "ItemDispatched",
+			sku: "SHIP-001",
+		});
+		expect(afterDispatch.zone).toBe("Dispatched");
+		expect(afterDispatch.status).toBe("Dispatched");
+	});
+
 	test("return path: ItemReturned moves item back to Storage", () => {
 		const events: InventoryItemEvent[] = [
 			{ type: "ItemCreated", sku: "RET-001", quantity: 5 },
@@ -37,10 +60,10 @@ describe("InventoryItem aggregate reducer", () => {
 	test("full lifecycle: item moves through all zones and ends at Dispatched", () => {
 		const events: InventoryItemEvent[] = [
 			{ type: "ItemCreated", sku: "ABC-001", quantity: 10 },
-			{ type: "ItemReceived", sku: "ABC-001", quantity: 10 },
 			{ type: "ItemStored", sku: "ABC-001", zone: "Storage" },
 			{ type: "ItemPicked", sku: "ABC-001" },
 			{ type: "ItemShipped", sku: "ABC-001" },
+			{ type: "ItemDispatched", sku: "ABC-001" },
 		];
 
 		const state = fold(events);
@@ -88,6 +111,42 @@ describe("Command handlers", () => {
 			});
 		}
 	});
+
+	test("dispatchItemHandler returns Ok with ItemDispatched when item is in ShippingDock", () => {
+		const state: InventoryItemState = {
+			sku: "ABC-001",
+			quantity: 10,
+			zone: "ShippingDock",
+			status: "Available",
+		};
+
+		const result = dispatchItemHandler({ state, command: {} });
+
+		expect(result.ok).toBe(true);
+		if (result.ok) {
+			expect(result.value).toEqual([
+				{ type: "ItemDispatched", sku: "ABC-001" },
+			]);
+		}
+	});
+
+	test("dispatchItemHandler returns Err when item is not in ShippingDock", () => {
+		const state: InventoryItemState = {
+			sku: "ABC-001",
+			quantity: 10,
+			zone: "Storage",
+			status: "Available",
+		};
+
+		const result = dispatchItemHandler({ state, command: {} });
+
+		expect(result.ok).toBe(false);
+		if (!result.ok) {
+			expect(result.error).toEqual({
+				type: "CannotShipBeforePicking",
+			});
+		}
+	});
 });
 
 describe("End-to-end command execution", () => {
@@ -113,14 +172,14 @@ describe("End-to-end command execution", () => {
 		});
 		expect(createResult.ok).toBe(true);
 
-		// Execute receiveItem
-		const receiveResult = await receiveItemCommand.execute({
+		// Execute storeItem
+		const storeResult = await storeItemCommand.execute({
 			store,
 			streamId,
-			command: { quantity: 5 },
-			idempotencyKey: `${idempotencyKey}-receive`,
+			command: {},
+			idempotencyKey: `${idempotencyKey}-store`,
 		});
-		expect(receiveResult.ok).toBe(true);
+		expect(storeResult.ok).toBe(true);
 
 		// Load aggregate and verify state
 		const loaded = await loadAggregate({
@@ -132,7 +191,7 @@ describe("End-to-end command execution", () => {
 		if (loaded.ok) {
 			expect(loaded.value.state.sku).toBe("E2E-001");
 			expect(loaded.value.state.quantity).toBe(5);
-			expect(loaded.value.state.zone).toBe("Receiving");
+			expect(loaded.value.state.zone).toBe("Storage");
 			expect(loaded.value.state.status).toBe("Available");
 			expect(loaded.value.lastVersion).toBe(2);
 		}
@@ -178,6 +237,66 @@ describe("End-to-end command execution", () => {
 		if (loaded.ok) {
 			expect(loaded.value.lastVersion).toBe(1);
 			expect(loaded.value.state.zone).toBe("Receiving");
+		}
+	});
+
+	test("full lifecycle: create → store → pick → ship → dispatch", async () => {
+		const streamId = "item-E2E-003";
+		const idem = "test-lifecycle";
+
+		await createAggregate({
+			store,
+			streamId,
+			events: [],
+			idempotencyKey: `${idem}-open`,
+		});
+
+		await createItemCommand.execute({
+			store,
+			streamId,
+			command: { sku: "E2E-003", quantity: 8 },
+			idempotencyKey: `${idem}-create`,
+		});
+
+		await storeItemCommand.execute({
+			store,
+			streamId,
+			command: {},
+			idempotencyKey: `${idem}-store`,
+		});
+
+		await pickItemCommand.execute({
+			store,
+			streamId,
+			command: {},
+			idempotencyKey: `${idem}-pick`,
+		});
+
+		await shipItemCommand.execute({
+			store,
+			streamId,
+			command: {},
+			idempotencyKey: `${idem}-ship`,
+		});
+
+		await dispatchItemCommand.execute({
+			store,
+			streamId,
+			command: {},
+			idempotencyKey: `${idem}-dispatch`,
+		});
+
+		const loaded = await loadAggregate({
+			store,
+			streamId,
+			aggregate: inventoryItemAggregate,
+		});
+
+		expect(loaded.ok).toBe(true);
+		if (loaded.ok) {
+			expect(loaded.value.state.zone).toBe("Dispatched");
+			expect(loaded.value.state.status).toBe("Dispatched");
+			expect(loaded.value.lastVersion).toBe(5);
 		}
 	});
 });
