@@ -3,9 +3,11 @@ import {
 	loadAggregate,
 	rebuildAggregate,
 } from "@ts-event-sourcing/core";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { CommandForm } from "./components/CommandForm";
 import { CreateItemDialog } from "./components/CreateItemDialog";
+import type { EventLogEntry } from "./components/EventLog";
+import { EventLog } from "./components/EventLog";
 import { ItemSidebar } from "./components/ItemSidebar";
 import { TimelineBar } from "./components/TimelineBar";
 import { WarehouseCanvas } from "./components/WarehouseCanvas";
@@ -30,81 +32,53 @@ function App() {
 	const [commandError, setCommandError] = useState<string>();
 	const [replayVersion, setReplayVersion] = useState<number | null>(null);
 	const [replayItems, setReplayItems] = useState<RenderItem[] | null>(null);
-
-	const itemsRef = useRef(items);
-	itemsRef.current = items;
+	const [lastVersion, setLastVersion] = useState<number | null>(null);
+	const [eventLog, setEventLog] = useState<EventLogEntry[] | null>(null);
 
 	const selectedItem = items.find((i) => i.sku === _selectedSku) ?? null;
 
-	// Compute canvas items: use replayItems when scrubbing history, otherwise live items
+	// When selected SKU changes, load lastVersion + events from store
+	const loadItemEvents = useCallback(async () => {
+		if (!_selectedSku) {
+			setLastVersion(null);
+			setEventLog(null);
+			return;
+		}
+		const streamId = `item-${_selectedSku}`;
+		const streamState = await store.load({ streamId });
+		if (streamState.ok && streamState.value.type !== "empty") {
+			setLastVersion(streamState.value.lastVersion);
+			const entries: EventLogEntry[] = streamState.value.events.map(
+				(event, i) => ({
+					eventNumber: i + 1,
+					type: (event as { type: string }).type,
+					payload: JSON.stringify(event, (_k, v) =>
+						typeof v === "bigint" ? v.toString() : v,
+					)
+						.replace(/[{}"]/g, "")
+						.replace(/,/g, " "),
+					version: (event as unknown as { version: number }).version,
+					streamId,
+					idempotencyKey: "…",
+				}),
+			);
+			setEventLog(entries);
+		}
+	}, [_selectedSku]);
+
+	useEffect(() => {
+		loadItemEvents();
+	}, [loadItemEvents]);
+
+	// Compute canvas items: use replayItems when scrubbing history
 	const canvasItems = useMemo(() => {
 		if (replayItems !== null) return replayItems;
 		return items;
 	}, [items, replayItems]);
 
-	// When selected item changes, reset replay
-	useEffect(() => {
-		setReplayVersion(null);
-		setReplayItems(null);
-	}, [_selectedSku]);
-
-	// When replayVersion changes, load historical state
-	const handleReplay = useCallback(
-		async (version: number) => {
-			if (!selectedItem) return;
-			setReplayVersion(version);
-
-			const streamId = `item-${selectedItem.sku}`;
-
-			if (version === 0) {
-				setReplayItems(
-					items.map((item) =>
-						item.sku === selectedItem.sku
-							? { ...item, zone: "Receiving" as Zone, animation: undefined }
-							: item,
-					),
-				);
-				return;
-			}
-
-			const streamState = await store.load({ streamId, toVersion: version });
-
-			if (!streamState.ok || streamState.value.type === "empty") return;
-
-			const state = rebuildAggregate({
-				aggregate: inventoryItemAggregate,
-				stream: streamState.value,
-			});
-
-			const latestState = await store.load({ streamId });
-			if (!latestState.ok || latestState.value.type === "empty") return;
-
-			const lastVersion = latestState.value.lastVersion;
-
-			if (version >= lastVersion) {
-				setReplayItems(null);
-				return;
-			}
-
-			setReplayItems(
-				items.map((item) =>
-					item.sku === selectedItem.sku
-						? {
-								sku: item.sku,
-								zone: state.zone as Zone,
-								animation: undefined,
-							}
-						: item,
-				),
-			);
-		},
-		[selectedItem, items],
-	);
-
-	// Animation tick — advance progress for animating items
+	// Animation tick
 	useEffect(() => {
 		let rafId: number;
-
 		const tick = () => {
 			setItems((prev) => {
 				let changed = false;
@@ -125,7 +99,6 @@ function App() {
 			});
 			rafId = requestAnimationFrame(tick);
 		};
-
 		rafId = requestAnimationFrame(tick);
 		return () => cancelAnimationFrame(rafId);
 	}, []);
@@ -166,10 +139,7 @@ function App() {
 				aggregate: inventoryItemAggregate,
 			});
 
-			if (!loaded.ok) {
-				setDialogError("Failed to load item");
-				return;
-			}
+			if (!loaded.ok) return;
 
 			setItems((prev) => [
 				...prev,
@@ -223,7 +193,6 @@ function App() {
 					CannotReturnFromWrongZone: `Item is in ${fromZone}. Can only return from Picking`,
 					AlreadyShipped: "Item is already at the shipping dock",
 				};
-
 				const domainError = result.error as { type: string };
 				setCommandError(errorMap[domainError.type] || "Unknown error");
 				return;
@@ -240,25 +209,63 @@ function App() {
 						: item,
 				),
 			);
+
+			// Refresh event log and lastVersion after command
+			loadItemEvents();
 		},
-		[selectedItem],
+		[selectedItem, loadItemEvents],
 	);
 
-	const [lastVersion, setLastVersion] = useState<number | null>(null);
+	const handleReplay = useCallback(
+		async (version: number) => {
+			if (!selectedItem) return;
+			setReplayVersion(version);
 
-	// When selected item changes, load its lastVersion
-	useEffect(() => {
-		if (!selectedItem) {
-			setLastVersion(null);
-			return;
-		}
-		const streamId = `item-${selectedItem.sku}`;
-		store.load({ streamId }).then((streamState) => {
-			if (streamState.ok && streamState.value.type !== "empty") {
-				setLastVersion(streamState.value.lastVersion);
+			const streamId = `item-${selectedItem.sku}`;
+
+			if (version === 0) {
+				setReplayItems(
+					items.map((i) =>
+						i.sku === selectedItem.sku
+							? { ...i, zone: "Receiving" as Zone, animation: undefined }
+							: i,
+					),
+				);
+				return;
 			}
-		});
-	}, [selectedItem]);
+
+			const streamState = await store.load({ streamId, toVersion: version });
+			if (!streamState.ok || streamState.value.type === "empty") return;
+
+			const state = rebuildAggregate({
+				aggregate: inventoryItemAggregate,
+				stream: streamState.value,
+			});
+
+			const latestState = await store.load({ streamId });
+			if (!latestState.ok || latestState.value.type === "empty") return;
+
+			if (version >= latestState.value.lastVersion) {
+				setReplayItems(null);
+				return;
+			}
+
+			setReplayItems(
+				items.map((i) =>
+					i.sku === selectedItem.sku
+						? { sku: i.sku, zone: state.zone as Zone, animation: undefined }
+						: i,
+				),
+			);
+		},
+		[selectedItem, items],
+	);
+
+	// Reset replay when selected SKU changes
+	useEffect(() => {
+		setReplayVersion(null);
+		setReplayItems(null);
+	}, [_selectedSku]);
 
 	return (
 		<div className="relative w-screen h-screen overflow-hidden bg-slate-950">
@@ -273,7 +280,10 @@ function App() {
 			</div>
 
 			{selectedItem && (
-				<div className="absolute bottom-20 left-4 z-10">
+				<div
+					className="absolute bottom-20 left-4 z-10"
+					key={`${selectedItem.sku}-${selectedItem.zone}`}
+				>
 					<CommandForm
 						selectedSku={selectedItem.sku}
 						selectedZone={selectedItem.zone as Zone}
@@ -282,6 +292,10 @@ function App() {
 					/>
 				</div>
 			)}
+
+			<div className="absolute bottom-12 left-4 right-4 z-20">
+				<EventLog events={eventLog} onJumpToVersion={handleReplay} />
+			</div>
 
 			<div className="absolute bottom-2 left-4 right-4 z-10">
 				<TimelineBar

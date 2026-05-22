@@ -69,7 +69,17 @@ export function CommandForm({
 					type="button"
 					className="px-3 py-1 text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white rounded transition-colors disabled:opacity-40"
 					disabled={selectedCommand === ""}
-					onClick={() => onExecute(selectedCommand)}
+					onClick={() => {
+						console.log(
+							"[COMMAND-FORM] execute:",
+							selectedCommand,
+							"zone:",
+							selectedZone,
+							"sku:",
+							selectedSku,
+						);
+						onExecute(selectedCommand);
+					}}
 				>
 					Execute
 				</button>
