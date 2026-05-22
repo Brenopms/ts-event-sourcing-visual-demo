@@ -1,8 +1,13 @@
-import { createAggregate, loadAggregate } from "@ts-event-sourcing/core";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+	createAggregate,
+	loadAggregate,
+	rebuildAggregate,
+} from "@ts-event-sourcing/core";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CommandForm } from "./components/CommandForm";
 import { CreateItemDialog } from "./components/CreateItemDialog";
 import { ItemSidebar } from "./components/ItemSidebar";
+import { TimelineBar } from "./components/TimelineBar";
 import { WarehouseCanvas } from "./components/WarehouseCanvas";
 import {
 	createItemCommand,
@@ -23,9 +28,78 @@ function App() {
 	const [dialogError, setDialogError] = useState<string>();
 	const [_selectedSku, setSelectedSku] = useState<string>();
 	const [commandError, setCommandError] = useState<string>();
+	const [replayVersion, setReplayVersion] = useState<number | null>(null);
+	const [replayItems, setReplayItems] = useState<RenderItem[] | null>(null);
 
 	const itemsRef = useRef(items);
 	itemsRef.current = items;
+
+	const selectedItem = items.find((i) => i.sku === _selectedSku) ?? null;
+
+	// Compute canvas items: use replayItems when scrubbing history, otherwise live items
+	const canvasItems = useMemo(() => {
+		if (replayItems !== null) return replayItems;
+		return items;
+	}, [items, replayItems]);
+
+	// When selected item changes, reset replay
+	useEffect(() => {
+		setReplayVersion(null);
+		setReplayItems(null);
+	}, [_selectedSku]);
+
+	// When replayVersion changes, load historical state
+	const handleReplay = useCallback(
+		async (version: number) => {
+			if (!selectedItem) return;
+			setReplayVersion(version);
+
+			const streamId = `item-${selectedItem.sku}`;
+
+			if (version === 0) {
+				setReplayItems(
+					items.map((item) =>
+						item.sku === selectedItem.sku
+							? { ...item, zone: "Receiving" as Zone, animation: undefined }
+							: item,
+					),
+				);
+				return;
+			}
+
+			const streamState = await store.load({ streamId, toVersion: version });
+
+			if (!streamState.ok || streamState.value.type === "empty") return;
+
+			const state = rebuildAggregate({
+				aggregate: inventoryItemAggregate,
+				stream: streamState.value,
+			});
+
+			const latestState = await store.load({ streamId });
+			if (!latestState.ok || latestState.value.type === "empty") return;
+
+			const lastVersion = latestState.value.lastVersion;
+
+			if (version >= lastVersion) {
+				setReplayItems(null);
+				return;
+			}
+
+			setReplayItems(
+				items.map((item) =>
+					item.sku === selectedItem.sku
+						? {
+								sku: item.sku,
+								zone: state.zone as Zone,
+								animation: undefined,
+							}
+						: item,
+				),
+			);
+		},
+		[selectedItem, items],
+	);
 
 	// Animation tick — advance progress for animating items
 	useEffect(() => {
@@ -55,8 +129,6 @@ function App() {
 		rafId = requestAnimationFrame(tick);
 		return () => cancelAnimationFrame(rafId);
 	}, []);
-
-	const selectedItem = items.find((i) => i.sku === _selectedSku) ?? null;
 
 	const handleCreateItem = useCallback(
 		async (sku: string, quantity: number) => {
@@ -116,6 +188,8 @@ function App() {
 		async (command: string) => {
 			if (!selectedItem) return;
 			setCommandError(undefined);
+			setReplayVersion(null);
+			setReplayItems(null);
 
 			const streamId = `item-${selectedItem.sku}`;
 			const idempotencyKey = crypto.randomUUID();
@@ -134,7 +208,6 @@ function App() {
 			const fromZone = selectedItem.zone as Zone;
 			const toZone = getTargetZone(command, fromZone);
 
-			// Execute the command first
 			const result = await cmd.execute({
 				store,
 				streamId,
@@ -156,7 +229,6 @@ function App() {
 				return;
 			}
 
-			// Start animation
 			setItems((prev) =>
 				prev.map((item) =>
 					item.sku === selectedItem.sku
@@ -172,9 +244,25 @@ function App() {
 		[selectedItem],
 	);
 
+	const [lastVersion, setLastVersion] = useState<number | null>(null);
+
+	// When selected item changes, load its lastVersion
+	useEffect(() => {
+		if (!selectedItem) {
+			setLastVersion(null);
+			return;
+		}
+		const streamId = `item-${selectedItem.sku}`;
+		store.load({ streamId }).then((streamState) => {
+			if (streamState.ok && streamState.value.type !== "empty") {
+				setLastVersion(streamState.value.lastVersion);
+			}
+		});
+	}, [selectedItem]);
+
 	return (
 		<div className="relative w-screen h-screen overflow-hidden bg-slate-950">
-			<WarehouseCanvas items={items} />
+			<WarehouseCanvas items={canvasItems} />
 
 			<div className="absolute top-4 left-4 z-10">
 				<ItemSidebar
@@ -194,6 +282,14 @@ function App() {
 					/>
 				</div>
 			)}
+
+			<div className="absolute bottom-2 left-4 right-4 z-10">
+				<TimelineBar
+					lastVersion={lastVersion}
+					currentVersion={replayVersion ?? lastVersion ?? 0}
+					onVersionChange={handleReplay}
+				/>
+			</div>
 
 			<CreateItemDialog
 				open={dialogOpen}
