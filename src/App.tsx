@@ -10,6 +10,7 @@ import { CreateItemDialog } from "./components/CreateItemDialog";
 import type { EventLogEntry } from "./components/EventLog";
 import { EventLog } from "./components/EventLog";
 import { ItemSidebar } from "./components/ItemSidebar";
+import { ScenarioButtons } from "./components/ScenarioButtons";
 import { StatsPanel } from "./components/StatsPanel";
 import { TimelineBar } from "./components/TimelineBar";
 import { WarehouseCanvas } from "./components/WarehouseCanvas";
@@ -25,6 +26,12 @@ import {
 import { itemLifecycleProjection } from "./domain/projection";
 import type { ItemLifecycle, Zone } from "./domain/types";
 import type { RenderItem } from "./render/warehouse-renderer";
+import {
+	runBulkActivity,
+	runErrorDemo,
+	runHappyPath,
+	runReturnScenario,
+} from "./scenarios";
 import { store } from "./store/event-store";
 
 function App() {
@@ -38,6 +45,8 @@ function App() {
 	const [lastVersion, setLastVersion] = useState<number | null>(null);
 	const [eventLog, setEventLog] = useState<EventLogEntry[] | null>(null);
 	const [lifecycle, setLifecycle] = useState<ItemLifecycle | null>(null);
+	const [scenarioRunning, setScenarioRunning] = useState(false);
+	const [scenarioStep, setScenarioStep] = useState("");
 
 	const selectedItem = items.find((i) => i.sku === _selectedSku) ?? null;
 
@@ -116,6 +125,45 @@ function App() {
 		rafId = requestAnimationFrame(tick);
 		return () => cancelAnimationFrame(rafId);
 	}, []);
+
+	const handleRunScenario = useCallback(
+		async (name: string) => {
+			setScenarioRunning(true);
+			setScenarioStep("");
+			setCommandError(undefined);
+			setReplayVersion(null);
+			setReplayItems(null);
+
+			const ctx = {
+				setItems,
+				setSelectedSku,
+				setCurrentStep: setScenarioStep,
+				setCommandError,
+				refreshUI: loadItemEvents,
+			};
+
+			try {
+				switch (name) {
+					case "happy-path":
+						await runHappyPath(ctx);
+						break;
+					case "return-scenario":
+						await runReturnScenario(ctx);
+						break;
+					case "error-demo":
+						await runErrorDemo(ctx);
+						break;
+					case "bulk-activity":
+						await runBulkActivity(ctx);
+						break;
+				}
+			} finally {
+				setScenarioRunning(false);
+				setScenarioStep("");
+			}
+		},
+		[loadItemEvents],
+	);
 
 	const handleCreateItem = useCallback(
 		async (sku: string, quantity: number) => {
@@ -311,7 +359,7 @@ function App() {
 
 			{selectedItem && (
 				<div
-					className="absolute bottom-20 left-4 z-10"
+					className="absolute bottom-24 left-4 z-30"
 					key={`${selectedItem.sku}-${selectedItem.zone}`}
 				>
 					<CommandForm
@@ -327,11 +375,18 @@ function App() {
 				<EventLog events={eventLog} onJumpToVersion={handleReplay} />
 			</div>
 
-			<div className="absolute bottom-2 left-4 right-4 z-10">
-				<TimelineBar
-					lastVersion={lastVersion}
-					currentVersion={replayVersion ?? lastVersion ?? 0}
-					onVersionChange={handleReplay}
+			<div className="absolute bottom-2 left-4 right-4 z-0 flex items-end gap-2">
+				<div className="flex-1">
+					<TimelineBar
+						lastVersion={lastVersion}
+						currentVersion={replayVersion ?? lastVersion ?? 0}
+						onVersionChange={handleReplay}
+					/>
+				</div>
+				<ScenarioButtons
+					running={scenarioRunning}
+					currentStep={scenarioStep}
+					onRunScenario={handleRunScenario}
 				/>
 			</div>
 
