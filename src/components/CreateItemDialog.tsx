@@ -10,8 +10,18 @@ type Props = {
 export function CreateItemDialog({ open, onClose, onCreate, error }: Props) {
 	const [sku, setSku] = useState("");
 	const [quantity, setQuantity] = useState("1");
+	const [localError, setLocalError] = useState("");
 
 	if (!open) return null;
+
+	const handleCreate = () => {
+		if (sku.trim().length === 0) {
+			setLocalError("SKU cannot be empty");
+			return;
+		}
+		setLocalError("");
+		onCreate(sku.trim(), Number.parseInt(quantity, 10));
+	};
 
 	return (
 		<div className="fixed inset-0 z-50 flex items-center justify-center">
@@ -72,6 +82,12 @@ export function CreateItemDialog({ open, onClose, onCreate, error }: Props) {
 					</p>
 				)}
 
+				{localError && (
+					<p className="text-xs text-red-400 bg-red-500/10 border border-red-500/30 px-2 py-1 rounded mb-3">
+						{localError}
+					</p>
+				)}
+
 				<div className="flex gap-2 justify-end">
 					<button
 						type="button"
@@ -83,7 +99,7 @@ export function CreateItemDialog({ open, onClose, onCreate, error }: Props) {
 					<button
 						type="button"
 						className="px-3 py-1 text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white rounded transition-colors"
-						onClick={() => onCreate(sku, Number.parseInt(quantity, 10))}
+						onClick={handleCreate}
 					>
 						Create
 					</button>

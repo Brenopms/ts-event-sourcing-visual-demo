@@ -73,4 +73,22 @@ describe("CreateItemDialog", () => {
 
 		expect(screen.getByText(/item already exists/i)).toBeDefined();
 	});
+
+	test("does not call onCreate when SKU is empty", async () => {
+		const user = userEvent.setup();
+		let called = false;
+
+		render(
+			<CreateItemDialog
+				open={true}
+				onClose={() => {}}
+				onCreate={() => {
+					called = true;
+				}}
+			/>,
+		);
+
+		await user.click(screen.getByRole("button", { name: /create/i }));
+		expect(called).toBe(false);
+	});
 });
