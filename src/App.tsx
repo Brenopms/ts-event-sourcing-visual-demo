@@ -1,6 +1,7 @@
 import {
 	createAggregate,
 	loadAggregate,
+	project,
 	rebuildAggregate,
 } from "@ts-event-sourcing/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -9,6 +10,7 @@ import { CreateItemDialog } from "./components/CreateItemDialog";
 import type { EventLogEntry } from "./components/EventLog";
 import { EventLog } from "./components/EventLog";
 import { ItemSidebar } from "./components/ItemSidebar";
+import { StatsPanel } from "./components/StatsPanel";
 import { TimelineBar } from "./components/TimelineBar";
 import { WarehouseCanvas } from "./components/WarehouseCanvas";
 import {
@@ -20,7 +22,8 @@ import {
 	shipItemCommand,
 	storeItemCommand,
 } from "./domain/inventory-item";
-import type { Zone } from "./domain/types";
+import { itemLifecycleProjection } from "./domain/projection";
+import type { ItemLifecycle, Zone } from "./domain/types";
 import type { RenderItem } from "./render/warehouse-renderer";
 import { store } from "./store/event-store";
 
@@ -34,6 +37,7 @@ function App() {
 	const [replayItems, setReplayItems] = useState<RenderItem[] | null>(null);
 	const [lastVersion, setLastVersion] = useState<number | null>(null);
 	const [eventLog, setEventLog] = useState<EventLogEntry[] | null>(null);
+	const [lifecycle, setLifecycle] = useState<ItemLifecycle | null>(null);
 
 	const selectedItem = items.find((i) => i.sku === _selectedSku) ?? null;
 
@@ -42,6 +46,7 @@ function App() {
 		if (!_selectedSku) {
 			setLastVersion(null);
 			setEventLog(null);
+			setLifecycle(null);
 			return;
 		}
 		const streamId = `item-${_selectedSku}`;
@@ -63,6 +68,15 @@ function App() {
 				}),
 			);
 			setEventLog(entries);
+
+			const projResult = await project({
+				store,
+				streamId,
+				projection: itemLifecycleProjection,
+			});
+			if (projResult.ok) {
+				setLifecycle(projResult.value.state);
+			}
 		}
 	}, [_selectedSku]);
 
@@ -231,6 +245,7 @@ function App() {
 							: i,
 					),
 				);
+				setLifecycle(null);
 				return;
 			}
 
@@ -241,6 +256,17 @@ function App() {
 				aggregate: inventoryItemAggregate,
 				stream: streamState.value,
 			});
+
+			// Load projection at historical version
+			const projResult = await project({
+				store,
+				streamId,
+				projection: itemLifecycleProjection,
+				options: { toVersion: version },
+			});
+			if (projResult.ok) {
+				setLifecycle(projResult.value.state);
+			}
 
 			const latestState = await store.load({ streamId });
 			if (!latestState.ok || latestState.value.type === "empty") return;
@@ -277,6 +303,10 @@ function App() {
 					onCreateItem={() => setDialogOpen(true)}
 					onSelectItem={setSelectedSku}
 				/>
+			</div>
+
+			<div className="absolute top-4 right-4 z-10">
+				<StatsPanel lifecycle={lifecycle} />
 			</div>
 
 			{selectedItem && (
