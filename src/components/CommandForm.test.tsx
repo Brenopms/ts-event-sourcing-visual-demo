@@ -64,7 +64,7 @@ describe("CommandForm", () => {
 		expect(screen.queryByRole("combobox")).toBeNull();
 	});
 
-	test("does not render when no item is selected", () => {
+	test("renders invisible wrapper with transition classes when no item is selected", () => {
 		const { container } = render(
 			<CommandForm
 				selectedSku={null}
@@ -73,7 +73,26 @@ describe("CommandForm", () => {
 			/>,
 		);
 
-		expect(container.firstChild).toBeNull();
+		const wrapper = container.firstChild as HTMLElement;
+		expect(wrapper).toBeDefined();
+		expect(wrapper.className).toContain("opacity-0");
+		expect(wrapper.className).toContain("pointer-events-none");
+		expect(wrapper.className).toContain("transition-opacity");
+		expect(wrapper.className).toContain("duration-200");
+	});
+
+	test("renders with full opacity when item is selected", () => {
+		const { container } = render(
+			<CommandForm
+				selectedSku="SKU-1"
+				selectedZone="Receiving"
+				onExecute={() => {}}
+			/>,
+		);
+
+		const wrapper = container.firstChild as HTMLElement;
+		expect(wrapper.className).toContain("opacity-100");
+		expect(wrapper.className).not.toContain("opacity-0");
 	});
 
 	test("reveals reason text field when Return command is selected", async () => {

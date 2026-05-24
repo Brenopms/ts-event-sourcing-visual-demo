@@ -341,6 +341,8 @@ function App() {
 		setReplayItems(null);
 	}, [_selectedSku]);
 
+	const hasTimeline = lastVersion !== null;
+
 	return (
 		<div className="relative w-screen h-screen overflow-hidden bg-slate-950">
 			<WarehouseCanvas items={canvasItems} />
@@ -357,32 +359,32 @@ function App() {
 				<StatsPanel lifecycle={lifecycle} />
 			</div>
 
-			{selectedItem && (
-				<div
-					className="absolute bottom-24 left-4 z-30"
-					key={`${selectedItem.sku}-${selectedItem.zone}`}
-				>
-					<CommandForm
-						selectedSku={selectedItem.sku}
-						selectedZone={selectedItem.zone as Zone}
-						onExecute={handleExecuteCommand}
-						error={commandError}
-					/>
-				</div>
-			)}
+			<div className="absolute bottom-24 left-4 z-30">
+				<CommandForm
+					selectedSku={selectedItem?.sku ?? null}
+					selectedZone={(selectedItem?.zone as Zone) ?? null}
+					onExecute={handleExecuteCommand}
+					error={commandError}
+				/>
+			</div>
 
 			<div className="absolute bottom-12 left-4 right-4 z-20">
 				<EventLog events={eventLog} onJumpToVersion={handleReplay} />
 			</div>
 
-			<div className="absolute bottom-2 left-4 right-4 z-0 flex items-end gap-2">
-				<div className="flex-1">
-					<TimelineBar
-						lastVersion={lastVersion}
-						currentVersion={replayVersion ?? lastVersion ?? 0}
-						onVersionChange={handleReplay}
-					/>
-				</div>
+			<div className="absolute bottom-2 left-4 right-4 z-10">
+				<TimelineBar
+					lastVersion={lastVersion}
+					currentVersion={replayVersion ?? lastVersion ?? 0}
+					onVersionChange={handleReplay}
+				/>
+			</div>
+
+			<div
+				className={`absolute ${
+					hasTimeline ? "bottom-20" : "bottom-2"
+				} left-1/2 -translate-x-1/2 z-30 transition-all duration-200`}
+			>
 				<ScenarioButtons
 					running={scenarioRunning}
 					currentStep={scenarioStep}

@@ -34,12 +34,27 @@ describe("EventLog", () => {
 		expect(screen.getByText("ItemStored")).toBeDefined();
 	});
 
-	test("renders nothing when events array is empty", () => {
+	test("renders invisible wrapper with transition classes when events is null", () => {
 		const { container } = render(
 			<EventLog events={null} onJumpToVersion={() => {}} />,
 		);
 
-		expect(container.firstChild).toBeNull();
+		const wrapper = container.firstChild as HTMLElement;
+		expect(wrapper).toBeDefined();
+		expect(wrapper.className).toContain("opacity-0");
+		expect(wrapper.className).toContain("pointer-events-none");
+		expect(wrapper.className).toContain("transition-opacity");
+		expect(wrapper.className).toContain("duration-200");
+	});
+
+	test("renders with full opacity when events are provided", () => {
+		const { container } = render(
+			<EventLog events={sampleEvents} onJumpToVersion={() => {}} />,
+		);
+
+		const wrapper = container.firstChild as HTMLElement;
+		expect(wrapper.className).toContain("opacity-100");
+		expect(wrapper.className).not.toContain("opacity-0");
 	});
 
 	test("collapses and expands via toggle button", async () => {

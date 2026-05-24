@@ -17,7 +17,7 @@ describe("TimelineBar", () => {
 		expect(screen.getByText(/5/)).toBeDefined();
 	});
 
-	test("does not render when no item is selected", () => {
+	test("renders invisible wrapper with transition classes when no item is selected", () => {
 		const { container } = render(
 			<TimelineBar
 				lastVersion={null}
@@ -26,7 +26,26 @@ describe("TimelineBar", () => {
 			/>,
 		);
 
-		expect(container.firstChild).toBeNull();
+		const wrapper = container.firstChild as HTMLElement;
+		expect(wrapper).toBeDefined();
+		expect(wrapper.className).toContain("opacity-0");
+		expect(wrapper.className).toContain("pointer-events-none");
+		expect(wrapper.className).toContain("transition-opacity");
+		expect(wrapper.className).toContain("duration-200");
+	});
+
+	test("renders with full opacity when lastVersion is provided", () => {
+		const { container } = render(
+			<TimelineBar
+				lastVersion={5}
+				currentVersion={3}
+				onVersionChange={() => {}}
+			/>,
+		);
+
+		const wrapper = container.firstChild as HTMLElement;
+		expect(wrapper.className).toContain("opacity-100");
+		expect(wrapper.className).not.toContain("opacity-0");
 	});
 
 	test("jump-to-start button calls onVersionChange with 0", async () => {

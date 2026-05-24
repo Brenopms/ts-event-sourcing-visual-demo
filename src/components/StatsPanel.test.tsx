@@ -53,9 +53,22 @@ describe("StatsPanel", () => {
 		expect(values?.[0]?.textContent).toBe("1");
 	});
 
-	test("does not render when lifecycle is null", () => {
+	test("renders invisible wrapper with transition classes when lifecycle is null", () => {
 		const { container } = render(<StatsPanel lifecycle={null} />);
 
-		expect(container.firstChild).toBeNull();
+		const wrapper = container.firstChild as HTMLElement;
+		expect(wrapper).toBeDefined();
+		expect(wrapper.className).toContain("opacity-0");
+		expect(wrapper.className).toContain("pointer-events-none");
+		expect(wrapper.className).toContain("transition-opacity");
+		expect(wrapper.className).toContain("duration-200");
+	});
+
+	test("renders with full opacity when lifecycle is provided", () => {
+		const { container } = render(<StatsPanel lifecycle={sampleLifecycle} />);
+
+		const wrapper = container.firstChild as HTMLElement;
+		expect(wrapper.className).toContain("opacity-100");
+		expect(wrapper.className).not.toContain("opacity-0");
 	});
 });
