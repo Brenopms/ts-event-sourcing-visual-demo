@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import type { Zone } from "../domain/types";
+import { ZONE_TRANSITIONS } from "../domain/zone-transitions";
 
 const ZONE_COMMANDS: Record<Zone, string[]> = {
-	Receiving: ["Store"],
-	Storage: ["Pick", "Return"],
-	Picking: ["Ship", "Return"],
-	ShippingDock: ["Dispatch"],
-	Dispatched: [],
+	Receiving: ZONE_TRANSITIONS.Receiving.map((t) => t.command),
+	Storage: ZONE_TRANSITIONS.Storage.map((t) => t.command),
+	Picking: ZONE_TRANSITIONS.Picking.map((t) => t.command),
+	ShippingDock: ZONE_TRANSITIONS.ShippingDock.map((t) => t.command),
+	Dispatched: ZONE_TRANSITIONS.Dispatched.map((t) => t.command),
 };
 
 type Props = {
@@ -25,6 +26,7 @@ export function CommandForm({
 	const [selectedCommand, setSelectedCommand] = useState("");
 	const [reason, setReason] = useState("");
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: breaks behavior when selecting comands
 	useEffect(() => {
 		setSelectedCommand("");
 		setReason("");

@@ -69,7 +69,7 @@ export function TimelineBar({
 					<input
 						type="range"
 						min={0}
-						max={lastVersion!}
+						max={lastVersion}
 						value={currentVersion}
 						onChange={(e) => onVersionChange(Number(e.target.value))}
 						className="flex-1 h-1 accent-blue-500 cursor-pointer"
@@ -79,7 +79,7 @@ export function TimelineBar({
 						type="button"
 						className="px-1.5 py-1 text-xs text-slate-400 hover:text-slate-200 transition-colors font-mono"
 						onClick={() =>
-							onVersionChange(Math.min(lastVersion!, currentVersion + 1))
+							onVersionChange(Math.min(lastVersion, currentVersion + 1))
 						}
 						aria-label="Next"
 					>
@@ -89,7 +89,7 @@ export function TimelineBar({
 					<button
 						type="button"
 						className="px-1.5 py-1 text-xs text-slate-400 hover:text-slate-200 transition-colors font-mono"
-						onClick={() => onVersionChange(lastVersion!)}
+						onClick={() => onVersionChange(lastVersion)}
 						aria-label="Jump to end"
 					>
 						{"\u25B6\u25B6"}

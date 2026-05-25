@@ -11,7 +11,6 @@ import type { InventoryItem, Zone } from "./domain/types";
 import { useAnimation } from "./hooks/useAnimation";
 import { useInventory } from "./hooks/useInventory";
 import { useReplay } from "./hooks/useReplay";
-import type { RenderItem } from "./render/warehouse-renderer";
 import {
 	runBulkActivity,
 	runErrorDemo,
@@ -38,7 +37,7 @@ function App() {
 		return source.map((item) => ({
 			...item,
 			animation: anim.animations[item.sku],
-		})) as RenderItem[];
+		}));
 	}, [inv.items, replay.replayItems, anim.animations]);
 
 	const handleCreateItem = useCallback(
@@ -86,9 +85,7 @@ function App() {
 					inv.setItems((prev) => [...prev, item]),
 				updateItemZone: (sku: string, zone: Zone) =>
 					inv.setItems((prev) =>
-						prev.map((i) =>
-							i.sku === sku ? { ...i, zone } : i,
-						),
+						prev.map((i) => (i.sku === sku ? { ...i, zone } : i)),
 					),
 				selectItem: inv.selectItem,
 				showStep: setScenarioStep,
@@ -116,7 +113,7 @@ function App() {
 				setScenarioStep("");
 			}
 		},
-		[inv.setItems, inv.selectItem, inv.refreshUI],
+		[inv.setItems, inv.selectItem, inv.refreshUI, replay],
 	);
 
 	const hasTimeline = inv.lastVersion !== null;
@@ -140,7 +137,7 @@ function App() {
 			<div className="absolute bottom-24 left-4 z-30">
 				<CommandForm
 					selectedSku={selectedItem?.sku ?? null}
-					selectedZone={(selectedItem?.zone as Zone) ?? null}
+					selectedZone={selectedItem?.zone ?? null}
 					onExecute={handleExecuteCommand}
 					error={commandError}
 				/>

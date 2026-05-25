@@ -1,5 +1,9 @@
 import { useState } from "react";
-import { type EventLogEntry, formatEventLogEntries } from "../lib/event-formatting";
+import type { InventoryItemEvent } from "../domain/types";
+import {
+	type EventLogEntry,
+	formatEventLogEntries,
+} from "../lib/event-formatting";
 
 export type { EventLogEntry };
 export { formatEventLogEntries };
@@ -9,7 +13,7 @@ type Props = {
 	onJumpToVersion: (version: number) => void;
 };
 
-const EVENT_BADGES: Record<string, string> = {
+const EVENT_BADGES: Record<InventoryItemEvent["type"], string> = {
 	ItemCreated: "bg-gray-500/20 text-gray-400",
 	ItemReceived: "bg-blue-500/20 text-blue-400",
 	ItemStored: "bg-green-500/20 text-green-400",
@@ -66,8 +70,7 @@ export function EventLog({ events, onJumpToVersion }: Props) {
 										<td className="px-2 py-1 whitespace-nowrap">
 											<span
 												className={`text-[10px] px-1.5 py-0.5 rounded ${
-													EVENT_BADGES[event.type] ||
-													"bg-slate-500/20 text-slate-400"
+													EVENT_BADGES[event.type as InventoryItemEvent["type"]]
 												}`}
 											>
 												{event.type}

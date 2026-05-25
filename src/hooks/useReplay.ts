@@ -10,7 +10,6 @@ import type {
 	InventoryItem,
 	InventoryItemEvent,
 	ItemLifecycle,
-	Zone,
 } from "../domain/types";
 
 export function useReplay(
@@ -34,9 +33,7 @@ export function useReplay(
 			if (version === 0) {
 				setReplayItems(
 					items.map((i) =>
-						i.sku === selectedItem.sku
-							? { ...i, zone: "Receiving" as Zone }
-							: i,
+						i.sku === selectedItem.sku ? { ...i, zone: "Receiving" } : i,
 					),
 				);
 				setReplayLifecycle(null);
@@ -72,9 +69,7 @@ export function useReplay(
 
 			setReplayItems(
 				items.map((i) =>
-					i.sku === selectedItem.sku
-						? { sku: i.sku, zone: state.zone as Zone }
-						: i,
+					i.sku === selectedItem.sku ? { sku: i.sku, zone: state.zone } : i,
 				),
 			);
 		},
@@ -86,7 +81,7 @@ export function useReplay(
 		setReplayVersion(null);
 		setReplayItems(null);
 		setReplayLifecycle(null);
-	}, [selectedItem?.sku]);
+	}, []);
 
 	const reset = useCallback(() => {
 		setReplayVersion(null);

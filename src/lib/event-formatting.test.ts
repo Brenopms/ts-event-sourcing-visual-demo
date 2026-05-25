@@ -21,7 +21,9 @@ describe("formatEventLogEntries", () => {
 	});
 
 	test("stringifies payload without JSON braces", () => {
-		const events = [{ type: "ItemCreated", version: 1, sku: "ABC", quantity: 5 }];
+		const events = [
+			{ type: "ItemCreated", version: 1, sku: "ABC", quantity: 5 },
+		];
 
 		const entries = formatEventLogEntries(events, "item-ABC");
 		const payload = entries[0].payload;
@@ -37,7 +39,10 @@ describe("formatEventLogEntries", () => {
 			{ type: "ItemCreated", version: 1, sku: "X", quantity: BigInt(5) },
 		];
 
-		const entries = formatEventLogEntries(events as Array<{ type: string; version: number }>, "item-X");
+		const entries = formatEventLogEntries(
+			events as Array<{ type: string; version: number }>,
+			"item-X",
+		);
 
 		expect(entries[0].payload).toContain("5");
 	});

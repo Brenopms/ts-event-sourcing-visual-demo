@@ -18,11 +18,14 @@ import {
 } from "../domain/inventory-item";
 import { itemLifecycleProjection } from "../domain/projection";
 import type {
+	InventoryError,
 	InventoryItem,
 	InventoryItemEvent,
 	ItemLifecycle,
+	ReturnItemCommand,
 	Zone,
 } from "../domain/types";
+import { getTargetZone } from "../domain/zone-transitions";
 
 type CommandResult =
 	| { ok: true; fromZone: Zone; toZone: Zone }
@@ -113,7 +116,7 @@ export function useInventory(store: InMemoryEventStore<InventoryItemEvent>) {
 
 			setItems((prev) => [
 				...prev,
-				{ sku: loaded.value.state.sku, zone: loaded.value.state.zone as Zone },
+				{ sku: loaded.value.state.sku, zone: loaded.value.state.zone },
 			]);
 
 			return { ok: true };
@@ -130,7 +133,7 @@ export function useInventory(store: InMemoryEventStore<InventoryItemEvent>) {
 			const streamId = `item-${selectedItem.sku}`;
 			const idempotencyKey = crypto.randomUUID();
 
-			const commandMap: Record<string, { execute: Function }> = {
+			const commandMap = {
 				Store: storeItemCommand,
 				Pick: pickItemCommand,
 				Ship: shipItemCommand,
@@ -138,7 +141,7 @@ export function useInventory(store: InMemoryEventStore<InventoryItemEvent>) {
 				Return: returnItemCommand,
 			};
 
-			const cmd = commandMap[command];
+			const cmd = commandMap[command as keyof typeof commandMap];
 			if (!cmd) {
 				return { ok: false, error: `Unknown command: ${command}` };
 			}
@@ -149,19 +152,19 @@ export function useInventory(store: InMemoryEventStore<InventoryItemEvent>) {
 			const result = await cmd.execute({
 				store,
 				streamId,
-				command: command === "Return" ? { reason: "Requested" } : {},
+				command: { reason: "Requested" } as ReturnItemCommand,
 				idempotencyKey,
 			});
 
 			if (!result.ok) {
-				const errorMap: Record<string, string> = {
+				const errorMap: Record<InventoryError["type"], string> = {
 					AlreadyDispatched: "Item has already been dispatched",
 					CannotShipBeforePicking: "Item must be picked before shipping",
 					CannotPickFromWrongZone: `Item is in ${fromZone}, not Storage`,
 					CannotReturnFromWrongZone: `Item is in ${fromZone}. Can only return from Picking`,
 					AlreadyShipped: "Item is already at the shipping dock",
 				};
-				const domainError = result.error as { type: string };
+				const domainError = result.error as { type: InventoryError["type"] };
 				return {
 					ok: false,
 					error: errorMap[domainError.type] || "Unknown error",
@@ -194,20 +197,4 @@ export function useInventory(store: InMemoryEventStore<InventoryItemEvent>) {
 		createItem,
 		refreshUI: loadItemEvents,
 	} as const;
-}
-
-function getTargetZone(command: string): Zone {
-	switch (command) {
-		case "Store":
-		case "Return":
-			return "Storage";
-		case "Pick":
-			return "Picking";
-		case "Ship":
-			return "ShippingDock";
-		case "Dispatch":
-			return "Dispatched";
-		default:
-			return "Receiving";
-	}
 }

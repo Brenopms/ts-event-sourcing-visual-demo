@@ -8,7 +8,12 @@ import {
 	shipItemCommand,
 	storeItemCommand,
 } from "./domain/inventory-item";
-import type { InventoryItem, InventoryItemEvent, Zone } from "./domain/types";
+import type {
+	InventoryItem,
+	InventoryItemEvent,
+	ReturnItemCommand,
+	Zone,
+} from "./domain/types";
 
 export type ScenarioStep = {
 	sku: string;
@@ -35,7 +40,7 @@ export type ScenarioContext = {
 	refresh: () => Promise<void>;
 };
 
-const COMMAND_MAP: Record<string, { execute: Function }> = {
+const COMMAND_MAP = {
 	Store: storeItemCommand,
 	Pick: pickItemCommand,
 	Ship: shipItemCommand,
@@ -91,13 +96,13 @@ export async function runScenario(
 
 		if (step.expectError !== undefined) {
 			const streamId = `item-${step.sku}`;
-			const cmd = COMMAND_MAP[step.command];
+			const cmd = COMMAND_MAP[step.command as keyof typeof COMMAND_MAP];
 			if (!cmd) continue;
 
 			const result = await cmd.execute({
 				store,
 				streamId,
-				command: step.command === "Return" ? { reason: "Requested" } : {},
+				command: { reason: "Requested" } as ReturnItemCommand,
 				idempotencyKey: crypto.randomUUID(),
 			});
 
@@ -111,13 +116,13 @@ export async function runScenario(
 			}
 		} else {
 			const streamId = `item-${step.sku}`;
-			const cmd = COMMAND_MAP[step.command];
+			const cmd = COMMAND_MAP[step.command as keyof typeof COMMAND_MAP];
 			if (!cmd) continue;
 
 			await cmd.execute({
 				store,
 				streamId,
-				command: step.command === "Return" ? { reason: "Requested" } : {},
+				command: { reason: "Requested" } as ReturnItemCommand,
 				idempotencyKey: crypto.randomUUID(),
 			});
 		}
