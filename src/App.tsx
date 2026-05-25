@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { CommandForm } from "./components/CommandForm";
 import { CreateItemDialog } from "./components/CreateItemDialog";
 import { EventLog } from "./components/EventLog";
@@ -8,6 +8,7 @@ import { StatsPanel } from "./components/StatsPanel";
 import { TimelineBar } from "./components/TimelineBar";
 import { WarehouseCanvas } from "./components/WarehouseCanvas";
 import type { Zone } from "./domain/types";
+import { useAnimation } from "./hooks/useAnimation";
 import { useInventory } from "./hooks/useInventory";
 import { useReplay } from "./hooks/useReplay";
 import type { RenderItem } from "./render/warehouse-renderer";
@@ -25,48 +26,20 @@ function App() {
 	const [commandError, setCommandError] = useState<string>();
 	const [scenarioRunning, setScenarioRunning] = useState(false);
 	const [scenarioStep, setScenarioStep] = useState("");
-	const [animations, setAnimations] = useState<
-		Record<string, { fromZone: string; toZone: string; progress: number }>
-	>({});
 
 	const inv = useInventory(store);
 	const replay = useReplay(store, inv.items, inv.selectedItem);
+	const anim = useAnimation();
 
 	const selectedItem = inv.selectedItem;
 
-	// Derive canvas items from inventory items + animations
 	const canvasItems = useMemo(() => {
 		const source = replay.replayItems ?? inv.items;
 		return source.map((item) => ({
 			...item,
-			animation: animations[item.sku],
+			animation: anim.animations[item.sku],
 		})) as RenderItem[];
-	}, [inv.items, replay.replayItems, animations]);
-
-	// Animation tick
-	useEffect(() => {
-		let rafId: number;
-		const tick = () => {
-			setAnimations((prev) => {
-				const next = { ...prev };
-				let changed = false;
-				for (const sku of Object.keys(next)) {
-					const newProgress = next[sku].progress + 0.02;
-					if (newProgress >= 1) {
-						delete next[sku];
-						changed = true;
-					} else {
-						next[sku] = { ...next[sku], progress: newProgress };
-						changed = true;
-					}
-				}
-				return changed ? next : prev;
-			});
-			rafId = requestAnimationFrame(tick);
-		};
-		rafId = requestAnimationFrame(tick);
-		return () => cancelAnimationFrame(rafId);
-	}, []);
+	}, [inv.items, replay.replayItems, anim.animations]);
 
 	const handleCreateItem = useCallback(
 		async (sku: string, quantity: number) => {
@@ -92,16 +65,13 @@ function App() {
 				return;
 			}
 
-			setAnimations((prev) => ({
-				...prev,
-				[inv.selectedItem!.sku]: {
-					fromZone: result.fromZone,
-					toZone: result.toZone,
-					progress: 0,
-				},
-			}));
+			anim.startAnimation(
+				inv.selectedItem!.sku,
+				result.fromZone,
+				result.toZone,
+			);
 		},
-		[inv.executeCommand, inv.selectedItem, replay.reset],
+		[inv.executeCommand, inv.selectedItem, replay.reset, anim.startAnimation],
 	);
 
 	const handleRunScenario = useCallback(
