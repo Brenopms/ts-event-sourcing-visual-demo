@@ -6,6 +6,7 @@ import {
 } from "@ts-event-sourcing/core";
 import { useCallback, useEffect, useState } from "react";
 import type { EventLogEntry } from "../components/EventLog";
+import { formatEventLogEntries } from "../components/EventLog";
 import {
 	createItemCommand,
 	dispatchItemCommand,
@@ -49,19 +50,12 @@ export function useInventory(store: InMemoryEventStore<InventoryItemEvent>) {
 		const streamState = await store.load({ streamId });
 		if (streamState.ok && streamState.value.type !== "empty") {
 			setLastVersion(streamState.value.lastVersion);
-			const entries: EventLogEntry[] = streamState.value.events.map(
-				(event, i) => ({
-					eventNumber: i + 1,
-					type: (event as { type: string }).type,
-					payload: JSON.stringify(event, (_k, v) =>
-						typeof v === "bigint" ? v.toString() : v,
-					)
-						.replace(/[{}"]/g, "")
-						.replace(/,/g, " "),
-					version: (event as unknown as { version: number }).version,
-					streamId,
-					idempotencyKey: "…",
-				}),
+			const entries = formatEventLogEntries(
+				streamState.value.events as unknown as {
+					type: string;
+					version: number;
+				}[],
+				streamId,
 			);
 			setEventLog(entries);
 
