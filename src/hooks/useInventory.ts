@@ -5,8 +5,6 @@ import {
 	project,
 } from "@ts-event-sourcing/core";
 import { useCallback, useEffect, useState } from "react";
-import type { EventLogEntry } from "../lib/event-formatting";
-import { formatEventLogEntries } from "../lib/event-formatting";
 import {
 	createItemCommand,
 	dispatchItemCommand,
@@ -26,6 +24,8 @@ import type {
 	Zone,
 } from "../domain/types";
 import { getTargetZone } from "../domain/zone-transitions";
+import type { EventLogEntry } from "../lib/event-formatting";
+import { formatEventLogEntries } from "../lib/event-formatting";
 
 type CommandResult =
 	| { ok: true; fromZone: Zone; toZone: Zone }
