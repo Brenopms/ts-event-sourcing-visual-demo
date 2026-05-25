@@ -1,5 +1,5 @@
-import type { RenderItem } from "../render/warehouse-renderer";
 import type { Zone } from "../domain/types";
+import type { RenderItem } from "../render/warehouse-renderer";
 import { ZONE_BADGES } from "../render/zone-styles";
 
 type Props = {

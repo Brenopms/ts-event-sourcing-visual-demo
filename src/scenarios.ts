@@ -1,361 +1,233 @@
-import { createAggregate } from "@ts-event-sourcing/core";
-import {
-	createItemCommand,
-	dispatchItemCommand,
-	pickItemCommand,
-	returnItemCommand,
-	shipItemCommand,
-	storeItemCommand,
-} from "./domain/inventory-item";
-import type { InventoryItem, Zone } from "./domain/types";
+import type { Scenario, ScenarioContext } from "./scenarios-interpreter";
+import { runScenario } from "./scenarios-interpreter";
 import { store } from "./store/event-store";
 
-type ScenarioContext = {
-	setItems: React.Dispatch<React.SetStateAction<InventoryItem[]>>;
-	setSelectedSku: (sku: string | undefined) => void;
-	setCurrentStep: (step: string) => void;
-	setCommandError: (error: string | undefined) => void;
-	refreshUI: () => Promise<void>;
+export { runBulkActivity, runErrorDemo, runHappyPath, runReturnScenario };
+
+const happyPathScenario: Scenario = {
+	name: "happy-path",
+	creates: [{ sku: "HAPPY-01", quantity: 5 }],
+	steps: [
+		{
+			sku: "HAPPY-01",
+			command: "Store",
+			zone: "Storage",
+			delay: 400,
+			label: "Storing...",
+		},
+		{
+			sku: "HAPPY-01",
+			command: "Pick",
+			zone: "Picking",
+			delay: 400,
+			label: "Picking...",
+		},
+		{
+			sku: "HAPPY-01",
+			command: "Ship",
+			zone: "ShippingDock",
+			delay: 400,
+			label: "Shipping to dock...",
+		},
+		{
+			sku: "HAPPY-01",
+			command: "Dispatch",
+			zone: "Dispatched",
+			delay: 400,
+			label: "Dispatching...",
+		},
+	],
+	finalSku: "HAPPY-01",
 };
 
-const DELAY = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const returnScenario: Scenario = {
+	name: "return-scenario",
+	creates: [{ sku: "RET-01", quantity: 10 }],
+	steps: [
+		{
+			sku: "RET-01",
+			command: "Store",
+			zone: "Storage",
+			delay: 400,
+			label: "Storing...",
+		},
+		{
+			sku: "RET-01",
+			command: "Pick",
+			zone: "Picking",
+			delay: 400,
+			label: "Picking...",
+		},
+		{
+			sku: "RET-01",
+			command: "Return",
+			zone: "Storage",
+			delay: 600,
+			label: "Returning (damaged)...",
+		},
+		{
+			sku: "RET-01",
+			command: "Store",
+			zone: "Storage",
+			delay: 400,
+			label: "Re-storing...",
+		},
+		{
+			sku: "RET-01",
+			command: "Pick",
+			zone: "Picking",
+			delay: 400,
+			label: "Picking again...",
+		},
+		{
+			sku: "RET-01",
+			command: "Ship",
+			zone: "ShippingDock",
+			delay: 400,
+			label: "Shipping to dock...",
+		},
+		{
+			sku: "RET-01",
+			command: "Dispatch",
+			zone: "Dispatched",
+			delay: 400,
+			label: "Dispatching...",
+		},
+	],
+	finalSku: "RET-01",
+};
 
-async function createAndStore(
-	ctx: ScenarioContext,
-	sku: string,
-	quantity: number,
-) {
-	const streamId = `item-${sku}`;
-	const idem = crypto.randomUUID();
+const errorDemoScenario: Scenario = {
+	name: "error-demo",
+	creates: [{ sku: "ERR-01", quantity: 3 }],
+	steps: [
+		{
+			sku: "ERR-01",
+			command: "Ship",
+			zone: "Picking",
+			delay: 1500,
+			label: "Attempting ship before pick...",
+			expectError: "Item must be picked before shipping",
+		},
+		{
+			sku: "ERR-01",
+			command: "Store",
+			zone: "Storage",
+			delay: 400,
+			label: "Storing...",
+		},
+		{
+			sku: "ERR-01",
+			command: "Pick",
+			zone: "Picking",
+			delay: 400,
+			label: "Picking...",
+		},
+		{
+			sku: "ERR-01",
+			command: "Ship",
+			zone: "ShippingDock",
+			delay: 400,
+			label: "Shipping to dock...",
+		},
+		{
+			sku: "ERR-01",
+			command: "Dispatch",
+			zone: "Dispatched",
+			delay: 400,
+			label: "Dispatching...",
+		},
+	],
+	finalSku: "ERR-01",
+};
 
-	await createAggregate({
-		store,
-		streamId,
-		events: [],
-		idempotencyKey: `${idem}-open`,
-	});
+const bulkActivityScenario: Scenario = {
+	name: "bulk-activity",
+	creates: [
+		{ sku: "BULK-A", quantity: 5 },
+		{ sku: "BULK-B", quantity: 3 },
+		{ sku: "BULK-C", quantity: 8 },
+	],
+	steps: [
+		{
+			sku: "BULK-A",
+			command: "Store",
+			zone: "Storage",
+			delay: 300,
+			label: "A: storing...",
+		},
+		{
+			sku: "BULK-A",
+			command: "Pick",
+			zone: "Picking",
+			delay: 300,
+			label: "A: picking...",
+		},
+		{
+			sku: "BULK-A",
+			command: "Ship",
+			zone: "ShippingDock",
+			delay: 300,
+			label: "A: shipping to dock...",
+		},
+		{
+			sku: "BULK-A",
+			command: "Dispatch",
+			zone: "Dispatched",
+			delay: 300,
+			label: "A: dispatching...",
+		},
+		{
+			sku: "BULK-B",
+			command: "Store",
+			zone: "Storage",
+			delay: 300,
+			label: "B: storing...",
+		},
+		{
+			sku: "BULK-B",
+			command: "Pick",
+			zone: "Picking",
+			delay: 300,
+			label: "B: picking...",
+		},
+		{
+			sku: "BULK-B",
+			command: "Ship",
+			zone: "ShippingDock",
+			delay: 300,
+			label: "B: shipping to dock...",
+		},
+		{
+			sku: "BULK-C",
+			command: "Store",
+			zone: "Storage",
+			delay: 300,
+			label: "C: storing...",
+		},
+		{
+			sku: "BULK-C",
+			command: "Pick",
+			zone: "Picking",
+			delay: 300,
+			label: "C: picking...",
+		},
+	],
+	finalSku: "BULK-A",
+};
 
-	await createItemCommand.execute({
-		store,
-		streamId,
-		command: { sku, quantity },
-		idempotencyKey: `${idem}-create`,
-	});
-
-	ctx.setItems((prev) => [...prev, { sku, zone: "Receiving" as Zone }]);
+async function runHappyPath(ctx: ScenarioContext) {
+	await runScenario(store, ctx, happyPathScenario);
 }
 
-export async function runHappyPath(ctx: ScenarioContext) {
-	const sku = `HAPPY-${crypto.randomUUID().slice(0, 4)}`;
-	const steps = [
-		"Creating item...",
-		"Storing...",
-		"Picking...",
-		"Shipping to dock...",
-		"Dispatching...",
-	];
-
-	ctx.setCurrentStep(steps[0]);
-	await createAndStore(ctx, sku, 5);
-	await DELAY(400);
-
-	ctx.setCurrentStep(steps[1]);
-	await storeItemCommand.execute({
-		store,
-		streamId: `item-${sku}`,
-		command: {},
-		idempotencyKey: crypto.randomUUID(),
-	});
-	updateItemZone(ctx, sku, "Storage" as Zone);
-	await DELAY(400);
-
-	ctx.setCurrentStep(steps[2]);
-	await pickItemCommand.execute({
-		store,
-		streamId: `item-${sku}`,
-		command: {},
-		idempotencyKey: crypto.randomUUID(),
-	});
-	updateItemZone(ctx, sku, "Picking" as Zone);
-	await DELAY(400);
-
-	ctx.setCurrentStep(steps[3]);
-	await shipItemCommand.execute({
-		store,
-		streamId: `item-${sku}`,
-		command: {},
-		idempotencyKey: crypto.randomUUID(),
-	});
-	updateItemZone(ctx, sku, "ShippingDock" as Zone);
-	await DELAY(400);
-
-	ctx.setCurrentStep(steps[4]);
-	await dispatchItemCommand.execute({
-		store,
-		streamId: `item-${sku}`,
-		command: {},
-		idempotencyKey: crypto.randomUUID(),
-	});
-	updateItemZone(ctx, sku, "Dispatched" as Zone);
-	await DELAY(400);
-
-	ctx.setSelectedSku(sku);
-	await ctx.refreshUI();
-	ctx.setCurrentStep("");
+async function runReturnScenario(ctx: ScenarioContext) {
+	await runScenario(store, ctx, returnScenario);
 }
 
-export async function runReturnScenario(ctx: ScenarioContext) {
-	const sku = `RET-${crypto.randomUUID().slice(0, 4)}`;
-
-	ctx.setCurrentStep("Creating item...");
-	await createAndStore(ctx, sku, 10);
-	await DELAY(400);
-
-	ctx.setCurrentStep("Storing...");
-	await storeItemCommand.execute({
-		store,
-		streamId: `item-${sku}`,
-		command: {},
-		idempotencyKey: crypto.randomUUID(),
-	});
-	updateItemZone(ctx, sku, "Storage" as Zone);
-	await DELAY(400);
-
-	ctx.setCurrentStep("Picking...");
-	await pickItemCommand.execute({
-		store,
-		streamId: `item-${sku}`,
-		command: {},
-		idempotencyKey: crypto.randomUUID(),
-	});
-	updateItemZone(ctx, sku, "Picking" as Zone);
-	await DELAY(400);
-
-	ctx.setCurrentStep("Returning (damaged)...");
-	await returnItemCommand.execute({
-		store,
-		streamId: `item-${sku}`,
-		command: { reason: "Damaged in transit" },
-		idempotencyKey: crypto.randomUUID(),
-	});
-	updateItemZone(ctx, sku, "Storage" as Zone);
-	await DELAY(600);
-
-	ctx.setCurrentStep("Re-storing...");
-	await storeItemCommand.execute({
-		store,
-		streamId: `item-${sku}`,
-		command: {},
-		idempotencyKey: crypto.randomUUID(),
-	});
-	await DELAY(400);
-
-	ctx.setCurrentStep("Picking again...");
-	await pickItemCommand.execute({
-		store,
-		streamId: `item-${sku}`,
-		command: {},
-		idempotencyKey: crypto.randomUUID(),
-	});
-	updateItemZone(ctx, sku, "Picking" as Zone);
-	await DELAY(400);
-
-	ctx.setCurrentStep("Shipping to dock...");
-	await shipItemCommand.execute({
-		store,
-		streamId: `item-${sku}`,
-		command: {},
-		idempotencyKey: crypto.randomUUID(),
-	});
-	updateItemZone(ctx, sku, "ShippingDock" as Zone);
-	await DELAY(400);
-
-	ctx.setCurrentStep("Dispatching...");
-	await dispatchItemCommand.execute({
-		store,
-		streamId: `item-${sku}`,
-		command: {},
-		idempotencyKey: crypto.randomUUID(),
-	});
-	updateItemZone(ctx, sku, "Dispatched" as Zone);
-	await DELAY(400);
-
-	ctx.setSelectedSku(sku);
-	await ctx.refreshUI();
-	ctx.setCurrentStep("");
+async function runErrorDemo(ctx: ScenarioContext) {
+	await runScenario(store, ctx, errorDemoScenario);
 }
 
-export async function runErrorDemo(ctx: ScenarioContext) {
-	const sku = `ERR-${crypto.randomUUID().slice(0, 4)}`;
-
-	ctx.setCurrentStep("Creating item...");
-	await createAndStore(ctx, sku, 3);
-	await DELAY(400);
-
-	ctx.setCurrentStep("Attempting ship before pick...");
-	const shipResult = await shipItemCommand.execute({
-		store,
-		streamId: `item-${sku}`,
-		command: {},
-		idempotencyKey: crypto.randomUUID(),
-	});
-
-	if (!shipResult.ok) {
-		ctx.setCurrentStep("Error: Item must be picked before shipping");
-		ctx.setCommandError("Item must be picked before shipping");
-		await DELAY(1500);
-		ctx.setCommandError(undefined);
-	}
-
-	ctx.setCurrentStep("Storing...");
-	await storeItemCommand.execute({
-		store,
-		streamId: `item-${sku}`,
-		command: {},
-		idempotencyKey: crypto.randomUUID(),
-	});
-	updateItemZone(ctx, sku, "Storage" as Zone);
-	await DELAY(400);
-
-	ctx.setCurrentStep("Picking...");
-	await pickItemCommand.execute({
-		store,
-		streamId: `item-${sku}`,
-		command: {},
-		idempotencyKey: crypto.randomUUID(),
-	});
-	updateItemZone(ctx, sku, "Picking" as Zone);
-	await DELAY(400);
-
-	ctx.setCurrentStep("Shipping to dock...");
-	await shipItemCommand.execute({
-		store,
-		streamId: `item-${sku}`,
-		command: {},
-		idempotencyKey: crypto.randomUUID(),
-	});
-	updateItemZone(ctx, sku, "ShippingDock" as Zone);
-	await DELAY(400);
-
-	ctx.setCurrentStep("Dispatching...");
-	await dispatchItemCommand.execute({
-		store,
-		streamId: `item-${sku}`,
-		command: {},
-		idempotencyKey: crypto.randomUUID(),
-	});
-	updateItemZone(ctx, sku, "Dispatched" as Zone);
-	await DELAY(400);
-
-	ctx.setSelectedSku(sku);
-	await ctx.refreshUI();
-	ctx.setCurrentStep("");
-}
-
-export async function runBulkActivity(ctx: ScenarioContext) {
-	const skuA = `BULK-A`;
-	const skuB = `BULK-B`;
-	const skuC = `BULK-C`;
-
-	ctx.setCurrentStep("Creating 3 items...");
-	await Promise.all([
-		createAndStore(ctx, skuA, 5),
-		createAndStore(ctx, skuB, 3),
-		createAndStore(ctx, skuC, 8),
-	]);
-	await DELAY(400);
-
-	// A: store → pick → ship → dispatch (fast)
-	ctx.setCurrentStep("A: storing...");
-	await storeItemCommand.execute({
-		store,
-		streamId: `item-${skuA}`,
-		command: {},
-		idempotencyKey: crypto.randomUUID(),
-	});
-	updateItemZone(ctx, skuA, "Storage" as Zone);
-	await DELAY(300);
-	ctx.setCurrentStep("A: picking...");
-	await pickItemCommand.execute({
-		store,
-		streamId: `item-${skuA}`,
-		command: {},
-		idempotencyKey: crypto.randomUUID(),
-	});
-	updateItemZone(ctx, skuA, "Picking" as Zone);
-	await DELAY(300);
-	ctx.setCurrentStep("A: shipping to dock...");
-	await shipItemCommand.execute({
-		store,
-		streamId: `item-${skuA}`,
-		command: {},
-		idempotencyKey: crypto.randomUUID(),
-	});
-	updateItemZone(ctx, skuA, "ShippingDock" as Zone);
-	await DELAY(300);
-	ctx.setCurrentStep("A: dispatching...");
-	await dispatchItemCommand.execute({
-		store,
-		streamId: `item-${skuA}`,
-		command: {},
-		idempotencyKey: crypto.randomUUID(),
-	});
-	updateItemZone(ctx, skuA, "Dispatched" as Zone);
-
-	// B: store → pick → ship (medium)
-	ctx.setCurrentStep("B: storing...");
-	await storeItemCommand.execute({
-		store,
-		streamId: `item-${skuB}`,
-		command: {},
-		idempotencyKey: crypto.randomUUID(),
-	});
-	updateItemZone(ctx, skuB, "Storage" as Zone);
-	await DELAY(300);
-	ctx.setCurrentStep("B: picking...");
-	await pickItemCommand.execute({
-		store,
-		streamId: `item-${skuB}`,
-		command: {},
-		idempotencyKey: crypto.randomUUID(),
-	});
-	updateItemZone(ctx, skuB, "Picking" as Zone);
-	await DELAY(300);
-	ctx.setCurrentStep("B: shipping to dock...");
-	await shipItemCommand.execute({
-		store,
-		streamId: `item-${skuB}`,
-		command: {},
-		idempotencyKey: crypto.randomUUID(),
-	});
-	updateItemZone(ctx, skuB, "ShippingDock" as Zone);
-
-	// C: store → pick (slow)
-	ctx.setCurrentStep("C: storing...");
-	await storeItemCommand.execute({
-		store,
-		streamId: `item-${skuC}`,
-		command: {},
-		idempotencyKey: crypto.randomUUID(),
-	});
-	updateItemZone(ctx, skuC, "Storage" as Zone);
-	await DELAY(300);
-	ctx.setCurrentStep("C: picking...");
-	await pickItemCommand.execute({
-		store,
-		streamId: `item-${skuC}`,
-		command: {},
-		idempotencyKey: crypto.randomUUID(),
-	});
-	updateItemZone(ctx, skuC, "Picking" as Zone);
-
-	ctx.setSelectedSku(skuA);
-	await ctx.refreshUI();
-	ctx.setCurrentStep("");
-}
-
-function updateItemZone(ctx: ScenarioContext, sku: string, zone: Zone) {
-	ctx.setItems((prev) =>
-		prev.map((item) => (item.sku === sku ? { ...item, zone } : item)),
-	);
+async function runBulkActivity(ctx: ScenarioContext) {
+	await runScenario(store, ctx, bulkActivityScenario);
 }

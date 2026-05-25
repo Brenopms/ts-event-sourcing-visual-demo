@@ -53,9 +53,9 @@ export function StatsPanel({ lifecycle }: Props) {
 									className="flex items-center justify-between text-[10px]"
 								>
 									<span
-									className={`px-1.5 py-0.5 rounded ${
-										ZONE_BADGES[entry.zone]
-									}`}
+										className={`px-1.5 py-0.5 rounded ${
+											ZONE_BADGES[entry.zone]
+										}`}
 									>
 										{entry.zone}
 									</span>
