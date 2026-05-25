@@ -130,6 +130,17 @@ function App() {
 				/>
 			</div>
 
+			<div className="absolute top-4 left-1/2 -translate-x-1/2 z-10">
+				<a
+					href="https://github.com/Brenopms/ts-event-sourcing"
+					target="_blank"
+					rel="noreferrer"
+					className="text-m font-semibold text-blue-400 hover:text-blue-300 transition-colors tracking-wide"
+				>
+					TS Event Sourcing Demo
+				</a>
+			</div>
+
 			<div className="absolute top-4 right-4 z-10">
 				<StatsPanel lifecycle={replay.replayLifecycle ?? inv.lifecycle} />
 			</div>
