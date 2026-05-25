@@ -1,17 +1,11 @@
 import type { RenderItem } from "../render/warehouse-renderer";
+import type { Zone } from "../domain/types";
+import { ZONE_BADGES } from "../render/zone-styles";
 
 type Props = {
 	items: RenderItem[];
 	onCreateItem: () => void;
 	onSelectItem: (sku: string) => void;
-};
-
-const ZONE_BADGES: Record<string, string> = {
-	Receiving: "bg-blue-500/20 text-blue-400",
-	Storage: "bg-green-500/20 text-green-400",
-	Picking: "bg-yellow-500/20 text-yellow-400",
-	ShippingDock: "bg-red-500/20 text-red-400",
-	Dispatched: "bg-purple-500/20 text-purple-400",
 };
 
 export function ItemSidebar({ items, onCreateItem, onSelectItem }: Props) {
@@ -41,7 +35,7 @@ export function ItemSidebar({ items, onCreateItem, onSelectItem }: Props) {
 								<span className="text-slate-300 font-mono">{item.sku}</span>
 								<span
 									className={`text-[10px] px-1.5 py-0.5 rounded ${
-										ZONE_BADGES[item.zone] || "bg-slate-500/20 text-slate-400"
+										ZONE_BADGES[item.zone as Zone]
 									}`}
 								>
 									{item.zone}
