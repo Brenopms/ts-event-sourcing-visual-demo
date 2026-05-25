@@ -368,7 +368,7 @@ function App() {
 				/>
 			</div>
 
-			<div className="absolute bottom-12 left-4 right-4 z-20">
+			<div className="absolute bottom-12 left-4 right-4 z-40">
 				<EventLog events={eventLog} onJumpToVersion={handleReplay} />
 			</div>
 
