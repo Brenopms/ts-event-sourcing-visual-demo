@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { Zone } from "../domain/types";
 import { ZONE_TRANSITIONS } from "../domain/zone-transitions";
 
@@ -25,12 +25,6 @@ export function CommandForm({
 }: Props) {
 	const [selectedCommand, setSelectedCommand] = useState("");
 	const [reason, setReason] = useState("");
-
-	// biome-ignore lint/correctness/useExhaustiveDependencies: breaks behavior when selecting comands
-	useEffect(() => {
-		setSelectedCommand("");
-		setReason("");
-	}, [selectedSku, selectedZone]);
 
 	const visible = selectedSku !== null && selectedZone !== null;
 	const commands = visible ? ZONE_COMMANDS[selectedZone] : [];

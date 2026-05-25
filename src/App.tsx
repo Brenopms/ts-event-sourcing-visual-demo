@@ -134,7 +134,10 @@ function App() {
 				<StatsPanel lifecycle={replay.replayLifecycle ?? inv.lifecycle} />
 			</div>
 
-			<div className="absolute bottom-24 left-4 z-30">
+			<div
+				className="absolute bottom-24 left-4 z-30"
+				key={`${selectedItem?.sku ?? "none"}-${selectedItem?.zone ?? "none"}`}
+			>
 				<CommandForm
 					selectedSku={selectedItem?.sku ?? null}
 					selectedZone={selectedItem?.zone ?? null}
