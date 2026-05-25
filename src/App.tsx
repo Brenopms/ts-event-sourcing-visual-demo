@@ -7,7 +7,7 @@ import { ScenarioButtons } from "./components/ScenarioButtons";
 import { StatsPanel } from "./components/StatsPanel";
 import { TimelineBar } from "./components/TimelineBar";
 import { WarehouseCanvas } from "./components/WarehouseCanvas";
-import type { Zone } from "./domain/types";
+import type { InventoryItem, Zone } from "./domain/types";
 import { useAnimation } from "./hooks/useAnimation";
 import { useInventory } from "./hooks/useInventory";
 import { useReplay } from "./hooks/useReplay";
@@ -82,11 +82,18 @@ function App() {
 			replay.reset();
 
 			const ctx = {
-				setItems: inv.setItems,
-				setSelectedSku: inv.selectItem,
-				setCurrentStep: setScenarioStep,
-				setCommandError,
-				refreshUI: inv.refreshUI,
+				addItem: (item: InventoryItem) =>
+					inv.setItems((prev) => [...prev, item]),
+				updateItemZone: (sku: string, zone: Zone) =>
+					inv.setItems((prev) =>
+						prev.map((i) =>
+							i.sku === sku ? { ...i, zone } : i,
+						),
+					),
+				selectItem: inv.selectItem,
+				showStep: setScenarioStep,
+				showError: setCommandError,
+				refresh: inv.refreshUI,
 			};
 
 			try {

@@ -11,15 +11,17 @@ function store() {
 function ctx(): ScenarioContext {
 	const items: InventoryItem[] = [];
 	return {
-		setItems: vi.fn((updater) => {
-			const result = typeof updater === "function" ? updater(items) : updater;
-			items.length = 0;
-			items.push(...result);
+		addItem: vi.fn((item: InventoryItem) => {
+			items.push(item);
 		}),
-		setSelectedSku: vi.fn(),
-		setCurrentStep: vi.fn(),
-		setCommandError: vi.fn(),
-		refreshUI: vi.fn(async () => {}),
+		updateItemZone: vi.fn((sku: string, zone: string) => {
+			const idx = items.findIndex((i) => i.sku === sku);
+			if (idx >= 0) items[idx] = { ...items[idx], zone } as InventoryItem;
+		}),
+		selectItem: vi.fn(),
+		showStep: vi.fn(),
+		showError: vi.fn(),
+		refresh: vi.fn(async () => {}),
 	};
 }
 
@@ -66,12 +68,12 @@ describe("runScenario", () => {
 
 		await runScenario(s, c, happyPath);
 
-		expect(c.setCurrentStep).toHaveBeenCalledWith("Storing");
-		expect(c.setCurrentStep).toHaveBeenCalledWith("Picking");
-		expect(c.setCurrentStep).toHaveBeenCalledWith("Shipping");
-		expect(c.setCurrentStep).toHaveBeenCalledWith("Dispatching");
-		expect(c.setSelectedSku).toHaveBeenCalledWith("TEST-01");
-		expect(c.refreshUI).toHaveBeenCalled();
+		expect(c.showStep).toHaveBeenCalledWith("Storing");
+		expect(c.showStep).toHaveBeenCalledWith("Picking");
+		expect(c.showStep).toHaveBeenCalledWith("Shipping");
+		expect(c.showStep).toHaveBeenCalledWith("Dispatching");
+		expect(c.selectItem).toHaveBeenCalledWith("TEST-01");
+		expect(c.refresh).toHaveBeenCalled();
 	});
 
 	test("creates items in parallel before running steps", async () => {
@@ -92,7 +94,7 @@ describe("runScenario", () => {
 		const streamB = await s.load({ streamId: "item-B" });
 		expect(streamA.ok).toBe(true);
 		expect(streamB.ok).toBe(true);
-		expect(c.setItems).toHaveBeenCalled();
+		expect(c.addItem).toHaveBeenCalled();
 	});
 
 	test("error-expected step shows error and continues", async () => {
@@ -122,10 +124,10 @@ describe("runScenario", () => {
 
 		await runScenario(s, c, scenario);
 
-		expect(c.setCommandError).toHaveBeenCalledWith(
+		expect(c.showError).toHaveBeenCalledWith(
 			expect.stringContaining("must be picked"),
 		);
-		expect(c.setCommandError).toHaveBeenCalledWith(undefined);
-		expect(c.setCurrentStep).toHaveBeenCalledWith("Storing");
+		expect(c.showError).toHaveBeenCalledWith(undefined);
+		expect(c.showStep).toHaveBeenCalledWith("Storing");
 	});
 });

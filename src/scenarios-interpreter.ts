@@ -27,11 +27,12 @@ export type Scenario = {
 };
 
 export type ScenarioContext = {
-	setItems: React.Dispatch<React.SetStateAction<InventoryItem[]>>;
-	setSelectedSku: (sku: string | undefined) => void;
-	setCurrentStep: (step: string) => void;
-	setCommandError: (error: string | undefined) => void;
-	refreshUI: () => Promise<void>;
+	addItem: (item: InventoryItem) => void;
+	updateItemZone: (sku: string, zone: Zone) => void;
+	selectItem: (sku: string | undefined) => void;
+	showStep: (step: string) => void;
+	showError: (error: string | undefined) => void;
+	refresh: () => Promise<void>;
 };
 
 const COMMAND_MAP: Record<string, { execute: Function }> = {
@@ -67,13 +68,11 @@ async function createAndStore(
 		idempotencyKey: `${idem}-create`,
 	});
 
-	ctx.setItems((prev) => [...prev, { sku, zone: "Receiving" as Zone }]);
+	ctx.addItem({ sku, zone: "Receiving" });
 }
 
 function updateItemZone(ctx: ScenarioContext, sku: string, zone: Zone) {
-	ctx.setItems((prev) =>
-		prev.map((item) => (item.sku === sku ? { ...item, zone } : item)),
-	);
+	ctx.updateItemZone(sku, zone);
 }
 
 export async function runScenario(
@@ -88,7 +87,7 @@ export async function runScenario(
 
 	// Execute steps sequentially
 	for (const step of scenario.steps) {
-		ctx.setCurrentStep(step.label);
+		ctx.showStep(step.label);
 
 		if (step.expectError !== undefined) {
 			const streamId = `item-${step.sku}`;
@@ -103,11 +102,11 @@ export async function runScenario(
 			});
 
 			if (!result.ok) {
-				ctx.setCurrentStep(`Error: ${step.expectError}`);
-				ctx.setCommandError(step.expectError);
+				ctx.showStep(`Error: ${step.expectError}`);
+				ctx.showError(step.expectError);
 				const errorDelay = Math.max(step.delay, 500);
 				await DELAY(errorDelay);
-				ctx.setCommandError(undefined);
+				ctx.showError(undefined);
 				continue;
 			}
 		} else {
@@ -128,9 +127,9 @@ export async function runScenario(
 	}
 
 	if (scenario.finalSku) {
-		ctx.setSelectedSku(scenario.finalSku);
-		await ctx.refreshUI();
+		ctx.selectItem(scenario.finalSku);
+		await ctx.refresh();
 	}
 
-	ctx.setCurrentStep("");
+	ctx.showStep("");
 }
