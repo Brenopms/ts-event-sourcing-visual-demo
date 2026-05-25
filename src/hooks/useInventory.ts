@@ -5,8 +5,8 @@ import {
 	project,
 } from "@ts-event-sourcing/core";
 import { useCallback, useEffect, useState } from "react";
-import type { EventLogEntry } from "../components/EventLog";
-import { formatEventLogEntries } from "../components/EventLog";
+import type { EventLogEntry } from "../lib/event-formatting";
+import { formatEventLogEntries } from "../lib/event-formatting";
 import {
 	createItemCommand,
 	dispatchItemCommand,
