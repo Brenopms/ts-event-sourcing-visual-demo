@@ -1,9 +1,8 @@
-import type { Zone } from "../domain/types";
-import type { RenderItem } from "../render/warehouse-renderer";
+import type { InventoryItem } from "../domain/types";
 import { ZONE_BADGES } from "../render/zone-styles";
 
 type Props = {
-	items: RenderItem[];
+	items: InventoryItem[];
 	onCreateItem: () => void;
 	onSelectItem: (sku: string) => void;
 };
@@ -35,7 +34,7 @@ export function ItemSidebar({ items, onCreateItem, onSelectItem }: Props) {
 								<span className="text-slate-300 font-mono">{item.sku}</span>
 								<span
 									className={`text-[10px] px-1.5 py-0.5 rounded ${
-										ZONE_BADGES[item.zone as Zone]
+										ZONE_BADGES[item.zone]
 									}`}
 								>
 									{item.zone}

@@ -120,7 +120,7 @@ function App() {
 
 			<div className="absolute top-4 left-4 z-10">
 				<ItemSidebar
-					items={canvasItems}
+					items={inv.items}
 					onCreateItem={() => setDialogOpen(true)}
 					onSelectItem={inv.selectItem}
 				/>

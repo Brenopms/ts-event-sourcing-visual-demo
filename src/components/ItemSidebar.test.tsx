@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test } from "vitest";
-import type { RenderItem } from "../render/warehouse-renderer";
+import type { InventoryItem } from "../domain/types";
 import { ItemSidebar } from "./ItemSidebar";
 
 describe("ItemSidebar", () => {
@@ -18,7 +18,7 @@ describe("ItemSidebar", () => {
 	});
 
 	test("renders items in the list with SKU and zone badge", () => {
-		const items: RenderItem[] = [
+		const items: InventoryItem[] = [
 			{ sku: "ABC-001", zone: "Receiving" },
 			{ sku: "XYZ-002", zone: "Storage" },
 		];
@@ -53,7 +53,7 @@ describe("ItemSidebar", () => {
 		const user = userEvent.setup();
 		let selectedSku = "";
 
-		const items: RenderItem[] = [{ sku: "SKU-1", zone: "Picking" }];
+		const items: InventoryItem[] = [{ sku: "SKU-1", zone: "Picking" }];
 
 		render(
 			<ItemSidebar
