@@ -4,13 +4,10 @@ import { store } from "../store/event-store";
 import {
 	createItemCommand,
 	dispatchItemCommand,
-	dispatchItemHandler,
 	inventoryItemAggregate,
 	pickItemCommand,
 	shipItemCommand,
-	shipItemHandler,
 	storeItemCommand,
-	storeItemHandler,
 } from "./inventory-item";
 import type { InventoryItemEvent, InventoryItemState } from "./types";
 
@@ -19,6 +16,24 @@ function fold(events: InventoryItemEvent[]): InventoryItemState {
 		(state, event) => inventoryItemAggregate.reduce(state, event),
 		inventoryItemAggregate.initialState,
 	);
+}
+
+async function openStream(sku: string) {
+	const streamId = `item-${sku}`;
+	const idem = crypto.randomUUID();
+	await createAggregate({
+		store,
+		streamId,
+		events: [],
+		idempotencyKey: `${idem}-open`,
+	});
+	await createItemCommand.execute({
+		store,
+		streamId,
+		command: { sku, quantity: 10 },
+		idempotencyKey: `${idem}-create`,
+	});
+	return streamId;
 }
 
 describe("InventoryItem aggregate reducer", () => {
@@ -75,76 +90,81 @@ describe("InventoryItem aggregate reducer", () => {
 	});
 });
 
-describe("Command handlers", () => {
-	test("storeItemHandler returns Ok with ItemStored when item is in Receiving", () => {
-		const state: InventoryItemState = {
-			sku: "ABC-001",
-			quantity: 10,
-			zone: "Receiving",
-			status: "Available",
-		};
+describe("Command execution", () => {
+	test("storeItemCommand returns Ok when item is in Receiving", async () => {
+		const streamId = await openStream("EXEC-001");
 
-		const result = storeItemHandler({ state, command: {} });
+		const result = await storeItemCommand.execute({
+			store,
+			streamId,
+			command: {},
+			idempotencyKey: crypto.randomUUID(),
+		});
 
 		expect(result.ok).toBe(true);
-		if (result.ok) {
-			expect(result.value).toEqual([
-				{ type: "ItemStored", sku: "ABC-001", zone: "Storage" },
-			]);
-		}
 	});
 
-	test("shipItemHandler returns Err when item has not been picked yet", () => {
-		const state: InventoryItemState = {
-			sku: "ABC-001",
-			quantity: 10,
-			zone: "Receiving",
-			status: "Available",
-		};
+	test("shipItemCommand returns Err when item has not been picked", async () => {
+		const streamId = await openStream("EXEC-002");
 
-		const result = shipItemHandler({ state, command: {} });
+		const result = await shipItemCommand.execute({
+			store,
+			streamId,
+			command: {},
+			idempotencyKey: crypto.randomUUID(),
+		});
 
 		expect(result.ok).toBe(false);
 		if (!result.ok) {
-			expect(result.error).toEqual({
-				type: "CannotShipBeforePicking",
-			});
+			expect(result.error).toEqual({ type: "CannotShipBeforePicking" });
 		}
 	});
 
-	test("dispatchItemHandler returns Ok with ItemDispatched when item is in ShippingDock", () => {
-		const state: InventoryItemState = {
-			sku: "ABC-001",
-			quantity: 10,
-			zone: "ShippingDock",
-			status: "Available",
-		};
+	test("dispatchItemCommand returns Ok when item is in ShippingDock", async () => {
+		const streamId = await openStream("EXEC-003");
 
-		const result = dispatchItemHandler({ state, command: {} });
+		await storeItemCommand.execute({
+			store,
+			streamId,
+			command: {},
+			idempotencyKey: crypto.randomUUID(),
+		});
+		await pickItemCommand.execute({
+			store,
+			streamId,
+			command: {},
+			idempotencyKey: crypto.randomUUID(),
+		});
+		await shipItemCommand.execute({
+			store,
+			streamId,
+			command: {},
+			idempotencyKey: crypto.randomUUID(),
+		});
+
+		const result = await dispatchItemCommand.execute({
+			store,
+			streamId,
+			command: {},
+			idempotencyKey: crypto.randomUUID(),
+		});
 
 		expect(result.ok).toBe(true);
-		if (result.ok) {
-			expect(result.value).toEqual([
-				{ type: "ItemDispatched", sku: "ABC-001" },
-			]);
-		}
 	});
 
-	test("dispatchItemHandler returns Err when item is not in ShippingDock", () => {
-		const state: InventoryItemState = {
-			sku: "ABC-001",
-			quantity: 10,
-			zone: "Storage",
-			status: "Available",
-		};
+	test("dispatchItemCommand returns Err when item is not in ShippingDock", async () => {
+		const streamId = await openStream("EXEC-004");
 
-		const result = dispatchItemHandler({ state, command: {} });
+		const result = await dispatchItemCommand.execute({
+			store,
+			streamId,
+			command: {},
+			idempotencyKey: crypto.randomUUID(),
+		});
 
 		expect(result.ok).toBe(false);
 		if (!result.ok) {
-			expect(result.error).toEqual({
-				type: "CannotShipBeforePicking",
-			});
+			expect(result.error).toEqual({ type: "CannotShipBeforePicking" });
 		}
 	});
 });

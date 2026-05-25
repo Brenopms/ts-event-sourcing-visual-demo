@@ -1,3 +1,5 @@
+import type { Zone } from "../domain/types";
+
 export type ZoneRect = {
 	id: string;
 	x: number;
@@ -18,7 +20,7 @@ export type PathConnection = {
 
 export type RenderItem = {
 	sku: string;
-	zone: string;
+	zone: Zone;
 	animation?: {
 		fromZone: string;
 		toZone: string;
@@ -37,7 +39,7 @@ export type ZoneLayout = {
 	zones: ZoneRect[];
 };
 
-const ZONE_COLORS: Record<string, string> = {
+const ZONE_COLORS: Record<Zone, string> = {
 	Receiving: "#60a5fa",
 	Storage: "#34d399",
 	Picking: "#fbbf24",

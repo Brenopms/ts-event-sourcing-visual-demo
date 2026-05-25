@@ -66,7 +66,7 @@ export const inventoryItemAggregate: AggregateDefinition<
 		}),
 };
 
-export const createItemHandler: CommandHandler<
+const createItemHandler: CommandHandler<
 	InventoryItemState,
 	CreateItemCommand,
 	InventoryItemEvent,
@@ -74,7 +74,7 @@ export const createItemHandler: CommandHandler<
 > = ({ command }) =>
 	Ok([{ type: "ItemCreated", sku: command.sku, quantity: command.quantity }]);
 
-export const receiveItemHandler: CommandHandler<
+const receiveItemHandler: CommandHandler<
 	InventoryItemState,
 	ReceiveItemCommand,
 	InventoryItemEvent,
@@ -88,7 +88,7 @@ export const receiveItemHandler: CommandHandler<
 	]);
 };
 
-export const storeItemHandler: CommandHandler<
+const storeItemHandler: CommandHandler<
 	InventoryItemState,
 	StoreItemCommand,
 	InventoryItemEvent,
@@ -96,7 +96,7 @@ export const storeItemHandler: CommandHandler<
 > = ({ state }) =>
 	Ok([{ type: "ItemStored", sku: state.sku, zone: "Storage" }]);
 
-export const pickItemHandler: CommandHandler<
+const pickItemHandler: CommandHandler<
 	InventoryItemState,
 	PickItemCommand,
 	InventoryItemEvent,
@@ -111,7 +111,7 @@ export const pickItemHandler: CommandHandler<
 	return Ok([{ type: "ItemPicked", sku: state.sku }]);
 };
 
-export const shipItemHandler: CommandHandler<
+const shipItemHandler: CommandHandler<
 	InventoryItemState,
 	ShipItemCommand,
 	InventoryItemEvent,
@@ -126,7 +126,7 @@ export const shipItemHandler: CommandHandler<
 	return Ok([{ type: "ItemShipped", sku: state.sku }]);
 };
 
-export const dispatchItemHandler: CommandHandler<
+const dispatchItemHandler: CommandHandler<
 	InventoryItemState,
 	DispatchItemCommand,
 	InventoryItemEvent,
@@ -141,7 +141,7 @@ export const dispatchItemHandler: CommandHandler<
 	return Ok([{ type: "ItemDispatched", sku: state.sku }]);
 };
 
-export const returnItemHandler: CommandHandler<
+const returnItemHandler: CommandHandler<
 	InventoryItemState,
 	ReturnItemCommand,
 	InventoryItemEvent,
