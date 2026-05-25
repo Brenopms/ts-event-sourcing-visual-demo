@@ -7,12 +7,11 @@ import {
 	shipItemCommand,
 	storeItemCommand,
 } from "./domain/inventory-item";
-import type { Zone } from "./domain/types";
-import type { RenderItem } from "./render/warehouse-renderer";
+import type { InventoryItem, Zone } from "./domain/types";
 import { store } from "./store/event-store";
 
 type ScenarioContext = {
-	setItems: React.Dispatch<React.SetStateAction<RenderItem[]>>;
+	setItems: React.Dispatch<React.SetStateAction<InventoryItem[]>>;
 	setSelectedSku: (sku: string | undefined) => void;
 	setCurrentStep: (step: string) => void;
 	setCommandError: (error: string | undefined) => void;

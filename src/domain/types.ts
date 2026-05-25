@@ -5,6 +5,11 @@ export type Zone =
 	| "ShippingDock"
 	| "Dispatched";
 
+export type InventoryItem = {
+	sku: string;
+	zone: Zone;
+};
+
 export type ItemStatus = "Available" | "Damaged" | "Dispatched";
 
 export type InventoryItemState = {
