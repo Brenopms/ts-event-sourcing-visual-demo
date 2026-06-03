@@ -24,8 +24,11 @@ export type ScenarioStep = {
 	expectError?: string;
 };
 
+export type ScenarioType = "HAPPY" | "RETURN" | "ERROR" | "BULK";
+
 export type Scenario = {
 	name: string;
+	type: ScenarioType;
 	creates: { sku: string; quantity: number }[];
 	steps: ScenarioStep[];
 	finalSku?: string;
