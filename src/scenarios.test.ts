@@ -27,6 +27,7 @@ function ctx(): ScenarioContext {
 
 const happyPath: Scenario = {
 	name: "happy-path",
+	type: "HAPPY",
 	creates: [{ sku: "TEST-01", quantity: 5 }],
 	steps: [
 		{
@@ -81,6 +82,7 @@ describe("runScenario", () => {
 		const c = ctx();
 		const scenario: Scenario = {
 			name: "bulk",
+			type: "BULK",
 			creates: [
 				{ sku: "A", quantity: 1 },
 				{ sku: "B", quantity: 1 },
@@ -102,6 +104,7 @@ describe("runScenario", () => {
 		const c = ctx();
 		const scenario: Scenario = {
 			name: "error-demo",
+			type: "ERROR",
 			creates: [{ sku: "ERR-01", quantity: 3 }],
 			steps: [
 				{
